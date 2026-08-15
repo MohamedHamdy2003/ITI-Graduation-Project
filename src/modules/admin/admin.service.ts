@@ -1,18 +1,65 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { UserRole } from '../auth/auth.constants';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getAdminUsers(page: number, limit: number, search?: string, role?: UserRole) {
-    const where: any = {};
-    if (search) where.name = { contains: search, mode: 'insensitive' };
+  async getAdminUsers(query: AdminUsersQueryDto) {
+    const { page = 1, limit = 20, search, role, sortBy, sortOrder } = query;
+
+    const where: Prisma.UserWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { name: { contains: normalizedSearch, mode: 'insensitive' } },
+        { email: { contains: normalizedSearch, mode: 'insensitive' } },
+      ];
+    }
     if (role) where.role = role;
-    const items = await this.prisma.user.findMany({ where, skip: (page - 1) * limit, take: limit });
-    const total = await this.prisma.user.count({ where });
-    return { data: items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+
+    let orderBy: Prisma.UserOrderByWithRelationInput = { createdAt: 'desc' };
+    if (sortBy) {
+      orderBy = { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' };
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return {
+      data: items,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getAdminUserStatistics() {
+    const [totalUsers, roleGroups] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.groupBy({ by: ['role'], _count: { _all: true } }),
+    ]);
+
+    const byRole: Record<string, number> = {};
+    for (const group of roleGroups) {
+      byRole[group.role] = group._count._all;
+    }
+
+    return { totalUsers, byRole };
   }
 
   async getAdminUserById(id: string) {
@@ -21,19 +68,71 @@ export class AdminService {
     return user;
   }
 
-  async updateUserRole(id: string, role: UserRole) {
+  async updateUser(id: string, dto: UpdateUserDto) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException(`User with ID ${id} not found`);
-    return this.prisma.user.update({ where: { id }, data: { role } });
+
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.image !== undefined) data.image = dto.image;
+
+    return this.prisma.user.update({ where: { id }, data });
   }
 
-  async deleteUser(id: string) {
+  async updateUserRole(id: string, role: string) {
+    if (!Object.values(UserRole).includes(role as UserRole)) {
+      throw new BadRequestException(
+        `Invalid role: ${role}. Must be one of ${Object.values(UserRole).join(', ')}`,
+      );
+    }
+
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException(`User with ID ${id} not found`);
-    const hasProjects = await this.prisma.project.count({ where: { userId: id } });
-    if (hasProjects > 0) return { id, name: user.name, email: user.email, role: 'deleted' };
+    return this.prisma.user.update({
+      where: { id },
+      data: { role: role as UserRole },
+    });
+  }
+
+  async deleteUser(id: string, actorId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id } });
+    if (!user) throw new NotFoundException(`User with ID ${id} not found`);
+
+    if (actorId === id) {
+      throw new BadRequestException('Admins cannot delete their own account');
+    }
+
+    const [projectCount, connectionCount, subscriptionCount, creditEventCount] =
+      await Promise.all([
+        this.prisma.project.count({ where: { userId: id } }),
+        this.prisma.socialConnection.count({ where: { userId: id } }),
+        this.prisma.subscription.count({ where: { userId: id } }),
+        this.prisma.generationCreditEvent.count({ where: { userId: id } }),
+      ]);
+
+    if (
+      projectCount > 0 ||
+      connectionCount > 0 ||
+      subscriptionCount > 0 ||
+      creditEventCount > 0
+    ) {
+      throw new ConflictException(
+        `Cannot delete user "${user.email}": the account still owns related business records ` +
+          `(${projectCount} project(s), ${connectionCount} social connection(s), ` +
+          `${subscriptionCount} subscription(s), ${creditEventCount} credit event(s)). ` +
+          'Archive or transfer them before deleting the user.',
+      );
+    }
+
     await this.prisma.user.delete({ where: { id } });
-    return { id, name: user.name, email: user.email, role: 'user' };
+
+    return {
+      id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      deleted: true,
+    };
   }
 
   async getAdminProjects(page: number, limit: number, search?: string, status?: string) {

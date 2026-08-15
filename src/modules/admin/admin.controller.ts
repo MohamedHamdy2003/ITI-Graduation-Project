@@ -13,28 +13,62 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { UserRole } from '../auth/auth.constants';
-import { AdminGuard } from './admin.guard';
+import type { AuthenticatedUser } from '../auth/auth.types';
 import { AdminService } from './admin.service';
+import { AdminGuard } from './admin.guard';
+import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { ChangeUserRoleDto } from './dto/change-user-role.dto';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
-@UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
+@UsePipes(
+  new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }),
+)
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   // ===== Step 1: User Management =====
 
   @Get('users')
-  async getAdminUsers(@Query() query: any = {}, @CurrentUser() currentUser: {}) {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminUsers(page, limit, query.search, query.role);
+  async getAdminUsers(@Query() query: AdminUsersQueryDto) {
+    return this.adminService.getAdminUsers(query);
   }
 
-  @Get('users/:id') async getAdminUserById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminUserById(id); }
-  @Patch('users/:id/role') async updateUserRole(@Param('id') id: string, @Body('role', new ParseEnumPipe(UserRole)) role: UserRole, @CurrentUser() currentUser: {}) { return this.adminService.updateUserRole(id, role); }
-  @Delete('users/:id') async deleteUser(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.deleteUser(id); }
+  @Get('users/statistics')
+  async getAdminUserStatistics() {
+    return this.adminService.getAdminUserStatistics();
+  }
+
+  @Get('users/:id')
+  async getAdminUserById(@Param('id') id: string) {
+    return this.adminService.getAdminUserById(id);
+  }
+
+  @Patch('users/:id')
+  async updateUser(@Param('id') id: string, @Body() dto: UpdateUserDto) {
+    return this.adminService.updateUser(id, dto);
+  }
+
+  @Patch('users/:id/role')
+  async updateUserRole(
+    @Param('id') id: string,
+    @Body() dto: ChangeUserRoleDto,
+  ) {
+    return this.adminService.updateUserRole(id, dto.role);
+  }
+
+  @Delete('users/:id')
+  async deleteUser(
+    @Param('id') id: string,
+    @CurrentUser() currentUser: AuthenticatedUser,
+  ) {
+    return this.adminService.deleteUser(id, currentUser.id);
+  }
 
   // ===== Step 2: Resource Management =====
 

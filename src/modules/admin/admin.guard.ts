@@ -27,7 +27,7 @@ export class AdminGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    if (session.user.role !== UserRole.ADMIN) {
+    if (session.user.role !== 'ADMIN') {
       throw new ForbiddenException('Admin access required');
     }
 

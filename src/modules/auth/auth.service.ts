@@ -53,7 +53,7 @@ export class AuthService {
         name: session.user.name,
         emailVerified: session.user.emailVerified,
         image: session.user.image,
-        role: dbUser?.role ?? UserRole.USER,
+        role: dbUser?.role || UserRole.USER,
       },
     };
   }

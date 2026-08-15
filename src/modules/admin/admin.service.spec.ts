@@ -1,0 +1,289 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { AdminService } from './admin.service';
+import { PrismaService } from '../../prisma/prisma.service';
+
+type UserMock = {
+  findMany: jest.Mock;
+  count: jest.Mock;
+  groupBy: jest.Mock;
+  findUnique: jest.Mock;
+  update: jest.Mock;
+  delete: jest.Mock;
+};
+
+type PrismaMock = {
+  user: UserMock;
+  project: { count: jest.Mock };
+  socialConnection: { count: jest.Mock };
+  subscription: { count: jest.Mock };
+  generationCreditEvent: { count: jest.Mock };
+};
+
+describe('AdminService user management', () => {
+  let service: AdminService;
+  let prisma: PrismaMock;
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AdminService,
+        {
+          provide: PrismaService,
+          useValue: {
+            user: {
+              findMany: jest.fn(),
+              count: jest.fn(),
+              groupBy: jest.fn(),
+              findUnique: jest.fn(),
+              update: jest.fn(),
+              delete: jest.fn(),
+            },
+            project: { count: jest.fn() },
+            socialConnection: { count: jest.fn() },
+            subscription: { count: jest.fn() },
+            generationCreditEvent: { count: jest.fn() },
+          },
+        },
+      ],
+    }).compile();
+
+    service = module.get<AdminService>(AdminService);
+    prisma = module.get<PrismaService>(PrismaService) as unknown as PrismaMock;
+  });
+
+  describe('getAdminUsers', () => {
+    it('returns paginated users with metadata', async () => {
+      const users = [{ id: '1', name: 'Alice' }];
+      prisma.user.findMany.mockResolvedValue(users);
+      prisma.user.count.mockResolvedValue(5);
+
+      const result = await service.getAdminUsers({ page: 1, limit: 20 });
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where: {},
+        orderBy: { createdAt: 'desc' },
+        skip: 0,
+        take: 20,
+      });
+      expect(prisma.user.count).toHaveBeenCalledWith({ where: {} });
+      expect(result).toEqual({
+        data: users,
+        meta: { page: 1, limit: 20, total: 5, totalPages: 1 },
+      });
+    });
+
+    it('searches name and email case-insensitively at the database level', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.user.count.mockResolvedValue(0);
+
+      await service.getAdminUsers({
+        page: 1,
+        limit: 20,
+        search: 'Ali',
+      });
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { name: { contains: 'Ali', mode: 'insensitive' } },
+              { email: { contains: 'Ali', mode: 'insensitive' } },
+            ],
+          },
+        }),
+      );
+    });
+
+    it('filters by role', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.user.count.mockResolvedValue(0);
+
+      await service.getAdminUsers({ page: 1, limit: 20, role: 'ADMIN' });
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { role: 'ADMIN' } }),
+      );
+      expect(prisma.user.count).toHaveBeenCalledWith({
+        where: { role: 'ADMIN' },
+      });
+    });
+
+    it('applies an allowed sort field and direction', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.user.count.mockResolvedValue(0);
+
+      await service.getAdminUsers({
+        page: 1,
+        limit: 20,
+        sortBy: 'email',
+        sortOrder: 'DESC',
+      });
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ orderBy: { email: 'desc' } }),
+      );
+    });
+
+    it('defaults to newest users first', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.user.count.mockResolvedValue(0);
+
+      await service.getAdminUsers({ page: 2, limit: 20 });
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { createdAt: 'desc' },
+          skip: 20,
+          take: 20,
+        }),
+      );
+    });
+  });
+
+  describe('getAdminUserStatistics', () => {
+    it('returns total users and counts grouped by role', async () => {
+      prisma.user.count.mockResolvedValue(3);
+      prisma.user.groupBy.mockResolvedValue([
+        { role: 'ADMIN', _count: { _all: 1 } },
+        { role: 'USER', _count: { _all: 2 } },
+      ]);
+
+      const result = await service.getAdminUserStatistics();
+
+      expect(prisma.user.groupBy).toHaveBeenCalledWith({
+        by: ['role'],
+        _count: { _all: true },
+      });
+      expect(result).toEqual({
+        totalUsers: 3,
+        byRole: { ADMIN: 1, USER: 2 },
+      });
+    });
+  });
+
+  describe('getAdminUserById', () => {
+    it('throws NotFoundException when the user does not exist', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.getAdminUserById('missing')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('returns the user when found', async () => {
+      const user = { id: '1', name: 'Alice', role: 'ADMIN' };
+      prisma.user.findUnique.mockResolvedValue(user);
+
+      await expect(service.getAdminUserById('1')).resolves.toEqual(user);
+    });
+  });
+
+  describe('updateUser', () => {
+    it('throws NotFoundException when the user does not exist', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.updateUser('missing', {})).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('updates only the provided profile fields', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: '1' });
+      prisma.user.update.mockResolvedValue({ id: '1', name: 'Bob' });
+
+      await service.updateUser('1', { name: 'Bob' });
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: { name: 'Bob' },
+      });
+    });
+  });
+
+  describe('updateUserRole', () => {
+    it('rejects an invalid role', async () => {
+      await expect(service.updateUserRole('1', 'SUPERUSER')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when the user does not exist', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.updateUserRole('missing', 'ADMIN')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('updates the role for an existing user', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: '1', role: 'USER' });
+      prisma.user.update.mockResolvedValue({ id: '1', role: 'ADMIN' });
+
+      await service.updateUserRole('1', 'ADMIN');
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: { role: 'ADMIN' },
+      });
+    });
+  });
+
+  describe('deleteUser', () => {
+    it('throws NotFoundException when the user does not exist', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(service.deleteUser('missing', 'actor')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('blocks admins from deleting their own account', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: '1', email: 'a@b.com' });
+
+      await expect(service.deleteUser('1', '1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('blocks deletion when the user owns related business records', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: '1', email: 'a@b.com' });
+      prisma.project.count.mockResolvedValue(2);
+      prisma.socialConnection.count.mockResolvedValue(0);
+      prisma.subscription.count.mockResolvedValue(0);
+      prisma.generationCreditEvent.count.mockResolvedValue(0);
+
+      await expect(service.deleteUser('1', 'actor')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(prisma.user.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes a user with no related business records', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: '1',
+        name: 'Alice',
+        email: 'a@b.com',
+        role: 'USER',
+      });
+      prisma.project.count.mockResolvedValue(0);
+      prisma.socialConnection.count.mockResolvedValue(0);
+      prisma.subscription.count.mockResolvedValue(0);
+      prisma.generationCreditEvent.count.mockResolvedValue(0);
+      prisma.user.delete.mockResolvedValue({ id: '1' });
+
+      const result = await service.deleteUser('1', 'actor');
+
+      expect(prisma.user.delete).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(result).toEqual(
+        expect.objectContaining({ id: '1', deleted: true }),
+      );
+    });
+  });
+});
