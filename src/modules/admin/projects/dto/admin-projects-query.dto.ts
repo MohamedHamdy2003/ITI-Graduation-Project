@@ -1,5 +1,16 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { ProjectStatus } from '@prisma/client';
 
 export const ADMIN_PROJECT_SORT_FIELDS = [
   'name',
@@ -35,4 +46,17 @@ export class AdminProjectsQueryDto {
   @IsOptional()
   @IsIn(ADMIN_PROJECT_SORT_DIRECTIONS)
   sortOrder?: AdminProjectSortDirection;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsEnum(ProjectStatus)
+  status?: ProjectStatus;
+
+  @IsOptional()
+  @IsUUID()
+  ownerId?: string;
 }

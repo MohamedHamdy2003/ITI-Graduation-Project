@@ -10,9 +10,29 @@ export class AdminProjectsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listProjects(query: AdminProjectsQueryDto) {
-    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      search,
+      status,
+      ownerId,
+    } = query;
 
     const where: Prisma.ProjectWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { name: { contains: normalizedSearch, mode: 'insensitive' } },
+        { user: { name: { contains: normalizedSearch, mode: 'insensitive' } } },
+        {
+          user: { email: { contains: normalizedSearch, mode: 'insensitive' } },
+        },
+      ];
+    }
+    if (status) where.status = status;
+    if (ownerId) where.userId = ownerId;
 
     const orderBy: Prisma.ProjectOrderByWithRelationInput = sortBy
       ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
