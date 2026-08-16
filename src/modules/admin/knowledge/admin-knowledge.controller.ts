@@ -41,4 +41,9 @@ export class AdminKnowledgeController {
   listPages(@Query() query: AdminKnowledgePagesQueryDto) {
     return this.adminKnowledge.listPages(query);
   }
+
+  @Get('pages/:id')
+  getPage(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminKnowledge.getPage(id);
+  }
 }
