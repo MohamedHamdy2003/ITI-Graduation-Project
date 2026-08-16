@@ -4,6 +4,7 @@ import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
   DashboardOverview,
   ProjectStats,
+  SubscriptionStats,
   UserStats,
 } from './types/dashboard.types';
 
@@ -61,6 +62,7 @@ export class AdminDashboardService {
       range: { from: from.toISOString(), to: to.toISOString() },
       users: await this.getUserStats(from, to),
       projects: await this.getProjectStats(from, to),
+      subscriptions: await this.getSubscriptionStats(),
     };
   }
 
@@ -117,6 +119,54 @@ export class AdminDashboardService {
         status: group.status,
         count: group._count._all,
       })),
+    };
+  }
+
+  /**
+   * Subscription statistics. Active/canceled/paused are all-time counts by
+   * status; byPlan groups subscriptions by the attached plan. Revenue is the
+   * sum of consumed plan-change quotes (actual money moved through the app).
+   */
+  private async getSubscriptionStats(): Promise<SubscriptionStats> {
+    const [total, active, canceled, paused, planGroups, revenue] =
+      await Promise.all([
+        this.prisma.subscription.count(),
+        this.prisma.subscription.count({ where: { status: 'ACTIVE' } }),
+        this.prisma.subscription.count({ where: { status: 'CANCELLED' } }),
+        this.prisma.subscription.count({ where: { status: 'PAUSED' } }),
+        this.prisma.subscription.groupBy({
+          by: ['planId'],
+          _count: { _all: true },
+        }),
+        this.prisma.planChangeQuote.aggregate({
+          where: { consumedAt: { not: null } },
+          _sum: { amountDueCents: true },
+          _count: { _all: true },
+        }),
+      ]);
+
+    const planIds = planGroups
+      .map((group) => group.planId)
+      .filter((id): id is string => id !== null);
+    const plans = planIds.length
+      ? await this.prisma.plan.findMany({
+          where: { id: { in: planIds } },
+          select: { id: true, code: true },
+        })
+      : [];
+    const codeByPlanId = new Map(plans.map((plan) => [plan.id, plan.code]));
+
+    return {
+      total,
+      active,
+      canceled,
+      paused,
+      byPlan: planGroups.map((group) => ({
+        planCode: group.planId ? codeByPlanId.get(group.planId) ?? null : null,
+        count: group._count._all,
+      })),
+      planChangeRevenueCents: revenue._sum.amountDueCents ?? 0,
+      chargedPlanChanges: revenue._count._all,
     };
   }
 }
