@@ -62,17 +62,39 @@ export class AdminDashboardService {
   async getOverview(query: DashboardQueryDto): Promise<DashboardOverview> {
     const { from, to } = this.resolveRange(query);
 
+    const [
+      users,
+      projects,
+      subscriptions,
+      workflows,
+      content,
+      knowledge,
+      social,
+      strategies,
+      campaigns,
+    ] = await Promise.all([
+      this.getUserStats(from, to),
+      this.getProjectStats(from, to),
+      this.getSubscriptionStats(),
+      this.getWorkflowStats(),
+      this.getContentStats(),
+      this.getKnowledgeStats(),
+      this.getSocialStats(),
+      this.getStrategyStats(),
+      this.getCampaignStats(),
+    ]);
+
     return {
       range: { from: from.toISOString(), to: to.toISOString() },
-      users: await this.getUserStats(from, to),
-      projects: await this.getProjectStats(from, to),
-      subscriptions: await this.getSubscriptionStats(),
-      workflows: await this.getWorkflowStats(),
-      content: await this.getContentStats(),
-      knowledge: await this.getKnowledgeStats(),
-      social: await this.getSocialStats(),
-      strategies: await this.getStrategyStats(),
-      campaigns: await this.getCampaignStats(),
+      users,
+      projects,
+      subscriptions,
+      workflows,
+      content,
+      knowledge,
+      social,
+      strategies,
+      campaigns,
     };
   }
 
