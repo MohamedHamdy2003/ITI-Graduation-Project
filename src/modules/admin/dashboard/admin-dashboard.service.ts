@@ -6,6 +6,7 @@ import {
   DashboardOverview,
   KnowledgeStats,
   ProjectStats,
+  SocialStats,
   SubscriptionStats,
   UserStats,
   WorkflowStats,
@@ -69,6 +70,7 @@ export class AdminDashboardService {
       workflows: await this.getWorkflowStats(),
       content: await this.getContentStats(),
       knowledge: await this.getKnowledgeStats(),
+      social: await this.getSocialStats(),
     };
   }
 
@@ -258,6 +260,41 @@ export class AdminDashboardService {
       })),
       byStatus: statusGroups.map((group) => ({
         status: group.status,
+        count: group._count._all,
+      })),
+    };
+  }
+
+  /**
+   * Social statistics: publications with a status breakdown, provider
+   * connections, and connected accounts grouped by platform.
+   */
+  private async getSocialStats(): Promise<SocialStats> {
+    const [publications, publicationStatusGroups, connections, accounts, accountPlatformGroups] =
+      await Promise.all([
+        this.prisma.socialPublication.count(),
+        this.prisma.socialPublication.groupBy({
+          by: ['status'],
+          _count: { _all: true },
+        }),
+        this.prisma.socialConnection.count(),
+        this.prisma.socialAccount.count(),
+        this.prisma.socialAccount.groupBy({
+          by: ['platform'],
+          _count: { _all: true },
+        }),
+      ]);
+
+    return {
+      publications,
+      publicationsByStatus: publicationStatusGroups.map((group) => ({
+        status: group.status,
+        count: group._count._all,
+      })),
+      connections,
+      accounts,
+      accountsByPlatform: accountPlatformGroups.map((group) => ({
+        platform: group.platform,
         count: group._count._all,
       })),
     };
