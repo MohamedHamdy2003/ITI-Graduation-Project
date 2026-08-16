@@ -11,6 +11,7 @@ import {
 import { AdminGuard } from '../admin.guard';
 import { AdminKnowledgeService } from './admin-knowledge.service';
 import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
+import { AdminKnowledgePagesQueryDto } from './dto/admin-knowledge-pages-query.dto';
 
 @Controller('admin/knowledge')
 @UseGuards(AdminGuard)
@@ -34,5 +35,10 @@ export class AdminKnowledgeController {
   @Get('sources/:id')
   getSource(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminKnowledge.getSource(id);
+  }
+
+  @Get('pages')
+  listPages(@Query() query: AdminKnowledgePagesQueryDto) {
+    return this.adminKnowledge.listPages(query);
   }
 }

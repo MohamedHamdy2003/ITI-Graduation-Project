@@ -11,9 +11,11 @@ import {
   sourceFreshness,
 } from '../../knowledge/knowledge.service';
 import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
+import { AdminKnowledgePagesQueryDto } from './dto/admin-knowledge-pages-query.dto';
 import type {
   AdminKnowledgeSourceDetail,
   AdminKnowledgeSourceListItem,
+  AdminKnowledgePageListItem,
 } from './types/admin-knowledge.types';
 
 @Injectable()
@@ -145,6 +147,70 @@ export class AdminKnowledgeService {
       },
       pageCount: _count.pages,
       freshness: sourceFreshness(rest),
+    };
+  }
+
+  async listPages(query: AdminKnowledgePagesQueryDto) {
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      search,
+      sourceId,
+      projectId,
+    } = query;
+
+    const where: Prisma.KnowledgePageWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { title: { contains: normalizedSearch, mode: 'insensitive' } },
+        { url: { contains: normalizedSearch, mode: 'insensitive' } },
+      ];
+    }
+    if (sourceId) where.sourceId = sourceId;
+    if (projectId) where.source = { projectId };
+
+    const orderBy: Prisma.KnowledgePageOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { crawledAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.knowledgePage.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          url: true,
+          title: true,
+          error: true,
+          crawledAt: true,
+          createdAt: true,
+          updatedAt: true,
+          source: {
+            select: {
+              id: true,
+              name: true,
+              type: true,
+              status: true,
+            },
+          },
+        },
+      }),
+      this.prisma.knowledgePage.count({ where }),
+    ]);
+
+    return {
+      data: items.map(
+        ({ source, ...page }): AdminKnowledgePageListItem => ({
+          ...page,
+          source,
+        }),
+      ),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
 }
