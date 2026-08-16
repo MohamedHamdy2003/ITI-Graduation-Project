@@ -6,14 +6,19 @@ import {
   Patch,
   Delete,
   Post,
+  ParseEnumPipe,
+  UseGuards,
   UsePipes,
   Query,
   ValidationPipe,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { UserRole } from '../auth/auth.constants';
+import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
 
 @Controller('admin')
+@UseGuards(AdminGuard)
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
@@ -24,12 +29,11 @@ export class AdminController {
   async getAdminUsers(@Query() query: any = {}, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminUsers(page, limit, query.search, query.status);
+    return this.adminService.getAdminUsers(page, limit, query.search, query.role);
   }
 
   @Get('users/:id') async getAdminUserById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminUserById(id); }
-  @Patch('users/:id/status') async updateUserStatus(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser: {}) { return this.adminService.updateUserStatus(id, body.status); }
-  @Patch('users/:id/role') async updateUserRole(@Param('id') id: string, @Body() body: any, @CurrentUser() currentUser: {}) { return this.adminService.updateUserRole(id, body.role); }
+  @Patch('users/:id/role') async updateUserRole(@Param('id') id: string, @Body('role', new ParseEnumPipe(UserRole)) role: UserRole, @CurrentUser() currentUser: {}) { return this.adminService.updateUserRole(id, role); }
   @Delete('users/:id') async deleteUser(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.deleteUser(id); }
 
   // ===== Step 2: Resource Management =====

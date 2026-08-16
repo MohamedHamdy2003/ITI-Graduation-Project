@@ -1,14 +1,15 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { UserRole } from '../auth/auth.constants';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class AdminService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getAdminUsers(page: number, limit: number, search?: string, status?: string) {
+  async getAdminUsers(page: number, limit: number, search?: string, role?: UserRole) {
     const where: any = {};
     if (search) where.name = { contains: search, mode: 'insensitive' };
-    if (status) where.role = status;
+    if (role) where.role = role;
     const items = await this.prisma.user.findMany({ where, skip: (page - 1) * limit, take: limit });
     const total = await this.prisma.user.count({ where });
     return { data: items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
@@ -20,16 +21,10 @@ export class AdminService {
     return user;
   }
 
-  async updateUserStatus(id: string, status: string) {
+  async updateUserRole(id: string, role: UserRole) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException(`User with ID ${id} not found`);
-    return this.prisma.user.update({ where: { id }, data: { status } as any });
-  }
-
-  async updateUserRole(id: string, role: string) {
-    const user = await this.prisma.user.findUnique({ where: { id } });
-    if (!user) throw new NotFoundException(`User with ID ${id} not found`);
-    return this.prisma.user.update({ where: { id }, data: { role } as any });
+    return this.prisma.user.update({ where: { id }, data: { role } });
   }
 
   async deleteUser(id: string) {

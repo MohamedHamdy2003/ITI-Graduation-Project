@@ -8,6 +8,7 @@ import {
 import type { Request } from 'express';
 
 import { AuthService } from '../auth/auth.service';
+import { UserRole } from '../auth/auth.constants';
 import { AuthenticatedUser } from '../auth/auth.types';
 
 export interface AuthenticatedRequest extends Request {
@@ -26,7 +27,7 @@ export class AdminGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    if (session.user.role !== 'admin') {
+    if (session.user.role !== UserRole.ADMIN) {
       throw new ForbiddenException('Admin access required');
     }
 
