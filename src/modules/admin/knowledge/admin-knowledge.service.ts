@@ -12,6 +12,7 @@ import {
 } from '../../knowledge/knowledge.service';
 import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
 import { AdminKnowledgePagesQueryDto } from './dto/admin-knowledge-pages-query.dto';
+import { AdminCreateKnowledgeSourceDto } from './dto/admin-create-knowledge-source.dto';
 import type {
   AdminKnowledgePageDetail,
   AdminKnowledgePageListItem,
@@ -261,5 +262,21 @@ export class AdminKnowledgeService {
         name: source.project.name,
       },
     };
+  }
+
+  async createSource(dto: AdminCreateKnowledgeSourceDto) {
+    const project = await this.prisma.project.findUnique({
+      where: { id: dto.projectId },
+      select: { id: true },
+    });
+    if (!project) {
+      throw new NotFoundException(
+        `Project with ID ${dto.projectId} not found`,
+      );
+    }
+    return this.knowledge.adminCreateWebsite(dto.projectId, {
+      url: dto.url,
+      name: dto.name,
+    });
   }
 }

@@ -77,6 +77,19 @@ export class KnowledgeService {
   ) {
     this.ensureEnabled();
     await this.projects.findOwnedOrFail(userId, projectId);
+    return this.createWebsiteSource(projectId, dto);
+  }
+
+  /** Admin variant: create a website source without user ownership checks. */
+  async adminCreateWebsite(projectId: string, dto: CreateWebsiteSourceDto) {
+    this.ensureEnabled();
+    return this.createWebsiteSource(projectId, dto);
+  }
+
+  private async createWebsiteSource(
+    projectId: string,
+    dto: CreateWebsiteSourceDto,
+  ) {
     const url = await this.validateWebsiteUrl(dto.url);
     const source = await this.prisma.knowledgeSource.create({
       data: {

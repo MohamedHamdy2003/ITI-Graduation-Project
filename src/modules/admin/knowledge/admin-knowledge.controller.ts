@@ -1,8 +1,11 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   UseGuards,
   UsePipes,
@@ -12,6 +15,7 @@ import { AdminGuard } from '../admin.guard';
 import { AdminKnowledgeService } from './admin-knowledge.service';
 import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
 import { AdminKnowledgePagesQueryDto } from './dto/admin-knowledge-pages-query.dto';
+import { AdminCreateKnowledgeSourceDto } from './dto/admin-create-knowledge-source.dto';
 
 @Controller('admin/knowledge')
 @UseGuards(AdminGuard)
@@ -45,5 +49,11 @@ export class AdminKnowledgeController {
   @Get('pages/:id')
   getPage(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminKnowledge.getPage(id);
+  }
+
+  @Post('sources')
+  @HttpCode(202)
+  createSource(@Body() dto: AdminCreateKnowledgeSourceDto) {
+    return this.adminKnowledge.createSource(dto);
   }
 }
