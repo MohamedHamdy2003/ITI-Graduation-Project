@@ -1,10 +1,17 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CampaignsService } from '../../campaigns/campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
-import type { AdminCampaignListItem } from './types/admin-campaigns.types';
+import type {
+  AdminCampaignDetail,
+  AdminCampaignListItem,
+} from './types/admin-campaigns.types';
 
 @Injectable()
 export class AdminCampaignsService {
@@ -94,6 +101,73 @@ export class AdminCampaignsService {
         }),
       ),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getCampaign(id: string): Promise<AdminCampaignDetail> {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        objective: true,
+        audience: true,
+        tone: true,
+        channels: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        publishedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        project: {
+          select: {
+            id: true,
+            name: true,
+            user: { select: { id: true, name: true, email: true } },
+          },
+        },
+        _count: {
+          select: { contents: true, strategies: true, contentRuns: true },
+        },
+      },
+    });
+
+    if (!campaign) {
+      throw new NotFoundException(`Campaign with ID ${id} not found`);
+    }
+
+    const { project, _count, ...rest } = campaign;
+
+    const [publications, workflowExecutions] = await Promise.all([
+      this.prisma.socialPublication.count({
+        where: { content: { campaignId: id } },
+      }),
+      this.prisma.workflowExecution.count({
+        where: {
+          OR: [
+            { strategy: { campaignId: id } },
+            { contentRun: { campaignId: id } },
+          ],
+        },
+      }),
+    ]);
+
+    return {
+      ...rest,
+      project: {
+        id: project.id,
+        name: project.name,
+        owner: project.user,
+      },
+      summary: {
+        contents: _count.contents,
+        strategies: _count.strategies,
+        contentRuns: _count.contentRuns,
+        publications,
+        workflowExecutions,
+      },
     };
   }
 }

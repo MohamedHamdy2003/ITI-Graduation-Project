@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -25,5 +27,10 @@ export class AdminCampaignsController {
   @Get()
   list(@Query() query: AdminCampaignsQueryDto) {
     return this.adminCampaigns.listCampaigns(query);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminCampaigns.getCampaign(id);
   }
 }
