@@ -1,5 +1,17 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { CampaignStatus } from '@prisma/client';
 
 export const ADMIN_CAMPAIGN_SORT_FIELDS = [
   'name',
@@ -40,4 +52,25 @@ export class AdminCampaignsQueryDto {
   @IsOptional()
   @IsIn(ADMIN_CAMPAIGN_SORT_DIRECTIONS)
   sortOrder?: AdminCampaignSortDirection;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsEnum(CampaignStatus)
+  status?: CampaignStatus;
+
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
 }

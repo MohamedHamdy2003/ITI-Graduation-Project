@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -14,9 +14,45 @@ export class AdminCampaignsService {
   ) {}
 
   async listCampaigns(query: AdminCampaignsQueryDto) {
-    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      search,
+      status,
+      projectId,
+      from,
+      to,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
 
     const where: Prisma.CampaignWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { name: { contains: normalizedSearch, mode: 'insensitive' } },
+        { description: { contains: normalizedSearch, mode: 'insensitive' } },
+        { objective: { contains: normalizedSearch, mode: 'insensitive' } },
+        {
+          project: {
+            name: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+      ];
+    }
+    if (status) where.status = status;
+    if (projectId) where.projectId = projectId;
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
 
     const orderBy: Prisma.CampaignOrderByWithRelationInput = sortBy
       ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
