@@ -21,6 +21,11 @@ type PrismaMock = {
   project: { count: jest.Mock };
   socialConnection: { findMany: jest.Mock; count: jest.Mock };
   socialAccount: { findMany: jest.Mock; count: jest.Mock };
+  socialPublication: {
+    findMany: jest.Mock;
+    count: jest.Mock;
+    findUnique: jest.Mock;
+  };
   subscription: {
     findMany: jest.Mock;
     count: jest.Mock;
@@ -51,6 +56,11 @@ describe('AdminService user management', () => {
             project: { count: jest.fn() },
             socialConnection: { findMany: jest.fn(), count: jest.fn() },
             socialAccount: { findMany: jest.fn(), count: jest.fn() },
+            socialPublication: {
+              findMany: jest.fn(),
+              count: jest.fn(),
+              findUnique: jest.fn(),
+            },
             subscription: {
               findMany: jest.fn(),
               count: jest.fn(),
@@ -408,6 +418,86 @@ describe('AdminService user management', () => {
       prisma.subscription.findUnique.mockResolvedValue(sub);
 
       await expect(service.getAdminSubscriptionById('1')).resolves.toEqual(sub);
+    });
+  });
+
+  describe('getAdminPublications', () => {
+    it('returns paginated publications with metadata', async () => {
+      const pubs = [{ id: '1', accountName: 'Page' }];
+      prisma.socialPublication.findMany.mockResolvedValue(pubs);
+      prisma.socialPublication.count.mockResolvedValue(2);
+
+      const result = await service.getAdminPublications({ page: 1, limit: 20 });
+
+      expect(prisma.socialPublication.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {},
+          orderBy: { createdAt: 'desc' },
+          skip: 0,
+          take: 20,
+        }),
+      );
+      expect(result).toEqual({
+        data: pubs,
+        meta: { page: 1, limit: 20, total: 2, totalPages: 1 },
+      });
+    });
+
+    it('filters by status and platform', async () => {
+      prisma.socialPublication.findMany.mockResolvedValue([]);
+      prisma.socialPublication.count.mockResolvedValue(0);
+
+      await service.getAdminPublications({
+        page: 1,
+        limit: 20,
+        status: 'PUBLISHED',
+        platform: 'INSTAGRAM',
+      });
+
+      expect(prisma.socialPublication.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'PUBLISHED', platform: 'INSTAGRAM' },
+        }),
+      );
+    });
+
+    it('searches by account name or content title', async () => {
+      prisma.socialPublication.findMany.mockResolvedValue([]);
+      prisma.socialPublication.count.mockResolvedValue(0);
+
+      await service.getAdminPublications({ page: 1, limit: 20, search: 'launch' });
+
+      expect(prisma.socialPublication.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { accountName: { contains: 'launch', mode: 'insensitive' } },
+              {
+                content: {
+                  title: { contains: 'launch', mode: 'insensitive' },
+                },
+              },
+            ],
+          },
+        }),
+      );
+    });
+  });
+
+  describe('getAdminPublicationById', () => {
+    it('throws NotFoundException when the publication does not exist', async () => {
+      prisma.socialPublication.findUnique.mockResolvedValue(null);
+
+      await expect(service.getAdminPublicationById('missing')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('returns the publication when found', async () => {
+      const pub = { id: '1', accountName: 'Page' };
+      prisma.socialPublication.findUnique.mockResolvedValue(pub);
+
+      await expect(service.getAdminPublicationById('1')).resolves.toEqual(pub);
     });
   });
 });

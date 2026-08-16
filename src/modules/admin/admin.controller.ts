@@ -18,6 +18,7 @@ import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangeUserRoleDto } from './dto/change-user-role.dto';
 import { AdminSubscriptionsQueryDto } from './dto/admin-subscriptions-query.dto';
+import { AdminPublicationsQueryDto } from './dto/admin-publications-query.dto';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -136,6 +137,17 @@ export class AdminController {
     return this.adminService.getAdminSocialAccounts(page, limit, query.platform, query.available, query.selected, query.userId);
   }
   @Get('social-accounts/:id') async getAdminSocialAccountById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminSocialAccountById(id); }
+
+  // Social Publications (read-only)
+  @Get('publications')
+  async getAdminPublications(@Query() query: AdminPublicationsQueryDto) {
+    return this.adminService.getAdminPublications(query);
+  }
+
+  @Get('publications/:id')
+  async getAdminPublicationById(@Param('id') id: string) {
+    return this.adminService.getAdminPublicationById(id);
+  }
 
   // ===== Step 3: Subscription / Plan Management =====
 

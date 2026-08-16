@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { AdminSubscriptionsQueryDto } from './dto/admin-subscriptions-query.dto';
+import { AdminPublicationsQueryDto } from './dto/admin-publications-query.dto';
 
 @Injectable()
 export class AdminService {
@@ -283,6 +284,108 @@ export class AdminService {
       result.metadata = { platform: account.connection.provider, status: account.connection.status };
     }
     return result;
+  }
+
+  async getAdminPublications(query: AdminPublicationsQueryDto) {
+    const { page = 1, limit = 20, status, platform, search, sortBy, sortOrder } = query;
+
+    const where: Prisma.SocialPublicationWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { accountName: { contains: normalizedSearch, mode: 'insensitive' } },
+        { content: { title: { contains: normalizedSearch, mode: 'insensitive' } } },
+      ];
+    }
+    if (status) where.status = status;
+    if (platform) where.platform = platform;
+
+    let orderBy: Prisma.SocialPublicationOrderByWithRelationInput = {
+      createdAt: 'desc',
+    };
+    if (sortBy) {
+      orderBy = { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' };
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.socialPublication.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          status: true,
+          scheduledFor: true,
+          platform: true,
+          accountName: true,
+          externalAccountId: true,
+          publishedAt: true,
+          externalPostId: true,
+          error: true,
+          revision: true,
+          createdAt: true,
+          updatedAt: true,
+          contentId: true,
+          socialAccountId: true,
+          content: {
+            select: {
+              id: true,
+              title: true,
+              type: true,
+              campaign: {
+                select: { id: true, name: true },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.socialPublication.count({ where }),
+    ]);
+
+    return {
+      data: items,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getAdminPublicationById(id: string) {
+    const publication = await this.prisma.socialPublication.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        scheduledFor: true,
+        caption: true,
+        mediaUrl: true,
+        platform: true,
+        accountName: true,
+        externalAccountId: true,
+        publishedAt: true,
+        externalPostId: true,
+        error: true,
+        revision: true,
+        createdAt: true,
+        updatedAt: true,
+        contentId: true,
+        socialAccountId: true,
+        content: {
+          select: {
+            id: true,
+            title: true,
+            type: true,
+            body: true,
+            campaign: {
+              select: { id: true, name: true },
+            },
+          },
+        },
+      },
+    });
+    if (!publication) {
+      throw new NotFoundException(`Social publication with ID ${id} not found`);
+    }
+    return publication;
   }
 
   // ===== Step 3: Subscription / Plan Management =====
