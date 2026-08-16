@@ -1,11 +1,14 @@
 import {
   Controller,
+  Get,
+  Query,
   UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import { AdminGuard } from '../admin.guard';
 import { AdminWorkflowsService } from './admin-workflows.service';
+import { AdminWorkflowExecutionsQueryDto } from './dto/admin-workflow-executions-query.dto';
 
 @Controller('admin/workflows')
 @UseGuards(AdminGuard)
@@ -18,4 +21,9 @@ import { AdminWorkflowsService } from './admin-workflows.service';
 )
 export class AdminWorkflowsController {
   constructor(private readonly adminWorkflows: AdminWorkflowsService) {}
+
+  @Get('executions')
+  list(@Query() query: AdminWorkflowExecutionsQueryDto) {
+    return this.adminWorkflows.listExecutions(query);
+  }
 }
