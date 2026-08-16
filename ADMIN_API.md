@@ -3,7 +3,8 @@
 This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
 statistics, and profile updates), the dashboard overview statistics, project
-management, knowledge management, and campaign management.
+management, knowledge management, campaign management, and workflow execution
+management & accounting.
 
 ## Authentication
 
@@ -1599,3 +1600,304 @@ GET /api/admin/campaigns/:id/content-runs
 - The previous untyped `GET /api/admin/campaigns` and
   `GET /api/admin/campaigns/:id` handlers in the base admin controller were
   replaced by this typed module.
+
+## Workflow execution management & accounting
+
+Admin endpoints to inspect workflow executions, their per-model (agent)
+usage, and aggregate statistics. The module lives under `/api/admin/workflows`
+and only reads what the existing workflow-accounting pipeline already
+persists — it never calls the agent server on its own, so it never triggers or
+resumes runs.
+
+Each workflow execution is one `WorkflowExecution` accounting row for a Mastra
+run. Every run belongs to one of the two AI workflows plus the strategy-section
+revision workflow:
+
+| `kind` | Workflow |
+| --- | --- |
+| `STRATEGY` | Marketing Strategy workflow |
+| `STRATEGY_SECTION_REVISION` | Strategy section revision |
+| `CONTENT` | Content Creation workflow |
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/workflows/executions` | List executions with filters, sorting, pagination |
+| `GET` | `/api/admin/workflows/executions/:id` | One execution with refs, persisted input/output, and accounting |
+| `GET` | `/api/admin/workflows/executions/:id/agents` | Per-model usage entries for one execution |
+| `GET` | `/api/admin/workflows/statistics` | Aggregate workflow statistics |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+### Cost semantics
+
+Cost is collected by the existing workflow-accounting pipeline from Mastra's
+usage exporter and stored on the execution row. `estimatedCostUsd` is only
+populated when `accountingStatus` is `READY` and `costUnit` is `USD`;
+otherwise it is `null`. Pending, unpriced, or unavailable accounting is never
+given a fabricated cost. `modelBreakdown` holds the per-model usage that the
+pipeline captured — there is no persisted per-agent step input/output, so
+agent rows expose tokens and cost but not step payloads.
+
+## List workflow executions
+
+```http
+GET /api/admin/workflows/executions
+```
+
+Returns a paginated list of workflow executions. Every option is optional; an
+empty query returns the newest executions first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `kind` | `string` | – | `STRATEGY`, `STRATEGY_SECTION_REVISION`, or `CONTENT` |
+| `status` | `string` | – | `PENDING`, `RUNNING`, `SUSPENDED`, `CANCELED`, `READY`, or `FAILED` |
+| `accountingStatus` | `string` | – | `PENDING`, `READY`, `UNPRICED`, or `UNAVAILABLE` |
+| `userId` | `string` | – | UUID of the owning user |
+| `projectId` | `string` | – | UUID of the owning project |
+| `campaignId` | `string` | – | UUID of the owning campaign |
+| `from` | `string` | – | ISO date; executions created on/after this date |
+| `to` | `string` | – | ISO date; executions created on/before this date |
+| `search` | `string` | – | Case-insensitive partial match on the Mastra run id |
+| `sortBy` | `string` | `createdAt` | `kind`, `status`, `totalTokens`, `estimatedCost`, `startedAt`, `finishedAt`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`. User/project/campaign
+filters are combined with AND and resolve through the execution's strategy or
+content run.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "3f0c...",
+      "mastraRunId": "0f4c...",
+      "workflowId": "marketingStrategyWorkflow",
+      "kind": "STRATEGY",
+      "status": "READY",
+      "accountingStatus": "READY",
+      "inputTokens": 1200,
+      "outputTokens": 3400,
+      "totalTokens": 4600,
+      "estimatedCostUsd": 0.012345,
+      "costUnit": "USD",
+      "agentCount": 3,
+      "startedAt": "2026-08-10T12:00:00.000Z",
+      "finishedAt": "2026-08-10T12:04:30.000Z",
+      "durationMs": 270000,
+      "createdAt": "2026-08-10T11:59:50.000Z",
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+      "project": { "id": "p_01JABC123", "name": "Acme launch" },
+      "campaign": { "id": "c01JABC123", "name": "Acme launch" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+`user`, `project`, and `campaign` are `null` when the linked strategy/content
+run is missing.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, filter values, `sortBy`, `sortOrder`, or `from` later than `to` |
+
+## Get one workflow execution
+
+```http
+GET /api/admin/workflows/executions/:id
+```
+
+Returns a detailed view of one execution. Workflow-level fields (metadata,
+refs, timestamps, accounting totals, persisted input/output) are distinct from
+the `agents` array, which holds the per-model usage entries.
+
+Before responding, the endpoint runs the accounting service's read-repair so a
+briefly stale usage exporter is refreshed rather than served as permanently
+unavailable.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The workflow execution's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "mastraRunId": "0f4c...",
+  "workflowId": "marketingStrategyWorkflow",
+  "kind": "STRATEGY",
+  "status": "READY",
+  "accountingStatus": "READY",
+  "inputTokens": 1200,
+  "outputTokens": 3400,
+  "totalTokens": 4600,
+  "estimatedCostUsd": 0.012345,
+  "costUnit": "USD",
+  "agentCount": 3,
+  "startedAt": "2026-08-10T12:00:00.000Z",
+  "finishedAt": "2026-08-10T12:04:30.000Z",
+  "durationMs": 270000,
+  "createdAt": "2026-08-10T11:59:50.000Z",
+  "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+  "project": { "id": "p_01JABC123", "name": "Acme launch" },
+  "campaign": { "id": "c01JABC123", "name": "Acme launch" },
+  "strategyId": "s01JABC123",
+  "contentRunId": null,
+  "workflowInput": { "brand": "Acme", "goal": "Q3 launch" },
+  "workflowOutput": { "campaignStrategy": { "summary": "..." } },
+  "suspendPayload": null,
+  "usageCollectedAt": "2026-08-10T12:05:00.000Z",
+  "updatedAt": "2026-08-10T12:05:00.000Z",
+  "agents": [
+    {
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "inputTokens": 600,
+      "outputTokens": 1100,
+      "totalTokens": 1700,
+      "estimatedCostUsd": 0.004200,
+      "costUnit": "USD"
+    }
+  ]
+}
+```
+
+`workflowInput`/`workflowOutput`/`suspendPayload` are the persisted JSON from
+the parent strategy or content run, `null` when that parent is missing. `agents`
+is empty when accounting has not been collected yet.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Workflow execution with ID <id> not found` |
+
+## Get one execution's agents
+
+```http
+GET /api/admin/workflows/executions/:id/agents
+```
+
+Returns the per-model usage entries persisted for the execution, in the order
+Mastra's exporter produced them. Only tokens and cost are persisted at this
+granularity; per-agent step input/output is not stored, so it is not returned
+(use the execution detail for the workflow-level input/output).
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The workflow execution's UUID |
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "inputTokens": 600,
+      "outputTokens": 1100,
+      "totalTokens": 1700,
+      "estimatedCostUsd": 0.004200,
+      "costUnit": "USD"
+    }
+  ],
+  "meta": { "total": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Workflow execution with ID <id> not found` |
+
+## Workflow statistics
+
+```http
+GET /api/admin/workflows/statistics
+```
+
+Aggregate statistics computed from the persisted execution rows via Prisma
+`count`, `groupBy`, and `aggregate` queries.
+
+### Success response
+
+```json
+{
+  "totalExecutions": 42,
+  "byWorkflow": [
+    { "workflowId": "marketingStrategyWorkflow", "count": 18 },
+    { "workflowId": "contentCreationWorkflow", "count": 24 }
+  ],
+  "byKind": [ { "kind": "STRATEGY", "count": 18 }, { "kind": "CONTENT", "count": 24 } ],
+  "byStatus": [ { "status": "READY", "count": 38 }, { "status": "FAILED", "count": 4 } ],
+  "successful": 38,
+  "failed": 4,
+  "canceled": 0,
+  "pending": 0,
+  "totalTokens": 210000,
+  "totalCostUsd": 0.581234,
+  "averageDurationMs": 285000,
+  "averageCostUsd": 0.013839,
+  "costByWorkflow": [
+    { "workflowId": "marketingStrategyWorkflow", "estimatedCostUsd": 0.312000 }
+  ],
+  "byModel": [
+    {
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "executionCount": 30,
+      "totalTokens": 96000,
+      "estimatedCostUsd": 0.201000
+    }
+  ]
+}
+```
+
+`totalCostUsd` sums the priced (READY + USD) execution costs; unpriced rows
+contribute nothing and, when no cost is priced at all, it is `null`.
+`averageCostUsd` is `totalCostUsd / totalExecutions`. `averageDurationMs` is
+the mean wall-clock time over executions with both timestamps.
+`byModel` aggregates the persisted per-model breakdown across executions;
+`estimatedCostUsd` is `null` when none of its executions were priced.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| none | The endpoint is read-only over persisted data |
+
+## Notes
+
+- The previous untyped `GET /api/admin/workflow-executions` and
+  `GET /api/admin/workflow-executions/:id` handlers in the base admin controller
+  remain for backwards compatibility; this module's typed
+  `/api/admin/workflows/*` endpoints are the recommended replacement.
+- Per-agent **step** input/output and per-agent status/timing are not persisted
+  anywhere in the current schema — only workflow-level input/output and
+  per-model usage are. This phase exposes exactly what is stored and does not
+  invent the rest; the future observability phase can enrich the pipeline
+  without changing this API's contract.
