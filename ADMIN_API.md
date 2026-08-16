@@ -3,7 +3,7 @@
 This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
 statistics, and profile updates), the dashboard overview statistics, project
-management, and knowledge management.
+management, knowledge management, and campaign management.
 
 ## Authentication
 
@@ -1096,3 +1096,506 @@ Returns the full page together with its parent source and owning project.
   `GET /api/admin/knowledge-sources/:id` handlers in the base admin controller
   remain for backwards compatibility; this module's typed
   `/api/admin/knowledge/*` endpoints are the recommended replacement.
+
+## Campaign management
+
+Admin endpoints to inspect and safely manage campaigns and their relations.
+The module lives under `/api/admin/campaigns` and reuses the existing campaign
+service rules (field validation, date-range checks, and the published-campaign
+invariant), so admin operations never bypass the workflow rules the
+application enforces for owners.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/campaigns` | List campaigns with search, filters, sorting, pagination |
+| `GET` | `/api/admin/campaigns/:id` | Get one campaign with owner and relation summaries |
+| `PATCH` | `/api/admin/campaigns/:id` | Update a campaign's editable fields |
+| `DELETE` | `/api/admin/campaigns/:id` | Delete a campaign (cascades its relations) |
+| `POST` | `/api/admin/campaigns/:id/publish` | Publish a draft campaign |
+| `POST` | `/api/admin/campaigns/:id/unpublish` | Take a published campaign offline |
+| `GET` | `/api/admin/campaigns/:id/contents` | List generated content (paginated) |
+| `GET` | `/api/admin/campaigns/:id/publications` | List social publications (paginated) |
+| `GET` | `/api/admin/campaigns/:id/strategies` | List strategy workflow runs (paginated) |
+| `GET` | `/api/admin/campaigns/:id/content-runs` | List content workflow runs (paginated) |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+### Response conventions
+
+Paginated list responses use the shared shape:
+
+```json
+{
+  "data": [ { "id": "3f0c...", "name": "Acme launch" } ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+Campaign responses never expose credentials, tokens, or internal workflow
+input/output payloads; the workflow runs only surface their stable identifiers
+and statuses.
+
+## List campaigns
+
+```http
+GET /api/admin/campaigns
+```
+
+Returns a paginated list of campaigns. Every option is optional; an empty
+query returns the newest campaigns first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `search` | `string` | – | Case-insensitive match on name, description, objective, or project name |
+| `status` | `string` | – | `DRAFT` or `PUBLISHED` |
+| `projectId` | `string` | – | UUID of the owning project |
+| `from` | `string` | – | ISO date; campaigns created on/after this date |
+| `to` | `string` | – | ISO date; campaigns created on/before this date |
+| `sortBy` | `string` | `createdAt` | `name`, `status`, `createdAt`, `updatedAt`, `startDate`, `endDate`, `publishedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "3f0c...",
+      "name": "Acme launch",
+      "description": null,
+      "status": "DRAFT",
+      "startDate": null,
+      "endDate": null,
+      "publishedAt": null,
+      "createdAt": "2026-08-01T09:00:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z",
+      "project": { "id": "p_01JABC123", "name": "Acme launch" },
+      "contentCount": 18,
+      "strategyCount": 3,
+      "contentRunCount": 2
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+`contentCount`, `strategyCount`, and `contentRunCount` are aggregate counts
+over the campaign's relations.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, `status`, `projectId`, `sortBy`, `sortOrder`, or `from` later than `to` |
+
+## Get one campaign
+
+```http
+GET /api/admin/campaigns/:id
+```
+
+Returns the campaign together with its project owner and aggregate counts for
+the relations hanging off it. The summaries are computed with separate `count`
+queries, so large campaigns never produce huge nested responses.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The campaign's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "name": "Acme launch",
+  "description": "Q3 go-to-market",
+  "objective": "Increase signups",
+  "audience": "SMB founders",
+  "tone": "Confident",
+  "channels": ["instagram", "email"],
+  "status": "DRAFT",
+  "startDate": null,
+  "endDate": null,
+  "publishedAt": null,
+  "createdAt": "2026-08-01T09:00:00.000Z",
+  "updatedAt": "2026-08-10T12:30:00.000Z",
+  "project": {
+    "id": "p_01JABC123",
+    "name": "Acme launch",
+    "owner": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" }
+  },
+  "summary": {
+    "contents": 18,
+    "strategies": 3,
+    "contentRuns": 2,
+    "publications": 4,
+    "workflowExecutions": 12
+  }
+}
+```
+
+The `summary` counts are:
+
+| Field | Meaning |
+| --- | --- |
+| `contents` | Generated content rows owned by the campaign |
+| `strategies` | Strategy workflow runs under the campaign |
+| `contentRuns` | Content workflow runs under the campaign |
+| `publications` | Social publications derived from the campaign's content |
+| `workflowExecutions` | Accounting rows for every strategy/content run under the campaign |
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Campaign with ID <id> not found` |
+
+## Update a campaign
+
+```http
+PATCH /api/admin/campaigns/:id
+```
+
+Updates only the fields provided, using the same validation rules as the
+user-facing update. `status` and `publishedAt` are never writable here —
+transitions go through the dedicated publish/unpublish endpoints.
+
+Editing a **published** campaign forces it back to `DRAFT` and clears
+`publishedAt`, preserving the invariant that `publishedAt` always points at
+the exact published version (the same rule the user-facing save-draft flow
+enforces). An empty body on a published campaign is rejected so an empty
+request can never silently take a live campaign offline.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The campaign's UUID |
+
+### Request body
+
+```json
+{
+  "name": "Acme launch revamped",
+  "description": "Updated Q3 go-to-market",
+  "channels": ["instagram", "email", "tiktok"]
+}
+```
+
+| Field | Type | Required | Rules |
+| --- | --- | --- | --- |
+| `name` | `string` | No | Between 1 and 120 characters |
+| `description` | `string` | No | Max 2000 characters |
+| `objective` | `string` | No | Max 1000 characters |
+| `audience` | `string` | No | Max 500 characters |
+| `tone` | `string` | No | Max 120 characters |
+| `channels` | `string[]` | No | Up to 20 strings, max 60 characters each |
+| `startDate` | `string` | No | ISO 8601 date; `endDate` must not precede it |
+| `endDate` | `string` | No | ISO 8601 date |
+
+### Success response
+
+The updated [campaign](#get-one-campaign) core fields (without owner/summary).
+When the campaign was published, `status` is `DRAFT` and `publishedAt` is
+`null`.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid or unexpected body fields, an invalid date range, or an empty body on a published campaign |
+| `404` | `Campaign with ID <id> not found` |
+
+## Delete a campaign
+
+```http
+DELETE /api/admin/campaigns/:id
+```
+
+Deletes the campaign. The schema cascade removes its strategies, content runs,
+and generated content — and, through them, workflow executions and social
+publications — so no orphan rows are left behind. Only the campaign's own data
+is removed; the owning project and other campaigns are untouched.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The campaign's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "name": "Acme launch",
+  "deleted": true
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Campaign with ID <id> not found` |
+
+## Publish a campaign
+
+```http
+POST /api/admin/campaigns/:id/publish
+```
+
+Publishes a draft campaign, setting `publishedAt`. Publishing an already
+published campaign returns `409`.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The campaign's UUID |
+
+### Success response
+
+The campaign with `status: "PUBLISHED"` and `publishedAt` set.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Campaign with ID <id> not found` |
+| `409` | `Campaign is already published` |
+
+## Unpublish a campaign
+
+```http
+POST /api/admin/campaigns/:id/unpublish
+```
+
+Takes a published campaign offline without touching its content: status
+returns to `DRAFT` and `publishedAt` is cleared. Un-publishing a draft returns
+`409`.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The campaign's UUID |
+
+### Success response
+
+The campaign with `status: "DRAFT"` and `publishedAt` `null`.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Campaign with ID <id> not found` |
+| `409` | `Campaign is not published` |
+
+## List campaign contents
+
+```http
+GET /api/admin/campaigns/:id/contents
+```
+
+Paginated list of generated content under the campaign, suitable for an admin
+table. Content bodies/payloads are intentionally not returned.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `PENDING`, `READY`, or `FAILED` |
+| `format` | `string` | – | `TEXT`, `MARKDOWN`, `HTML`, or `JSON` |
+| `type` | `string` | – | Case-insensitive partial match on the content type |
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "c01JABC123",
+      "type": "instagram_post",
+      "title": "Launch teaser",
+      "format": "MARKDOWN",
+      "status": "READY",
+      "version": 1,
+      "isEdited": false,
+      "error": null,
+      "contentRunId": null,
+      "createdAt": "2026-08-10T12:30:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID, or invalid `page`, `limit`, `status`, `format`, `type` |
+| `404` | `Campaign with ID <id> not found` |
+
+## List campaign publications
+
+```http
+GET /api/admin/campaigns/:id/publications
+```
+
+Paginated list of social publications derived from the campaign's content.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `QUEUED`, `SCHEDULED`, `PUBLISHING`, `PUBLISHED`, `FAILED`, or `CANCELLED` |
+| `platform` | `string` | – | `FACEBOOK` or `INSTAGRAM` |
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "pub_01JABC123",
+      "status": "PUBLISHED",
+      "platform": "INSTAGRAM",
+      "accountName": "Acme",
+      "caption": "Launch day is here",
+      "scheduledFor": "2026-08-11T09:00:00.000Z",
+      "publishedAt": "2026-08-11T09:00:00.000Z",
+      "externalPostId": "1789...",
+      "error": null,
+      "revision": 1,
+      "createdAt": "2026-08-10T12:30:00.000Z",
+      "updatedAt": "2026-08-11T09:00:00.000Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID, or invalid `page`, `limit`, `status`, `platform` |
+| `404` | `Campaign with ID <id> not found` |
+
+## Campaign workflow traceability
+
+The following read-only endpoints expose the workflow runs attached to a
+campaign so the admin can navigate from a campaign to its workflow runs (and
+later, in the workflow observability phase, to per-agent execution details).
+Each row carries the durable Mastra run id and its workflow status. No agent
+usage/cost data is returned here.
+
+### List strategy workflow runs
+
+```http
+GET /api/admin/campaigns/:id/strategies
+```
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `PENDING`, `RUNNING`, `SUSPENDED`, `CANCELED`, `READY`, or `FAILED` |
+| `approvalStatus` | `string` | – | `PENDING_REVIEW`, `CHANGES_REQUESTED`, or `APPROVED` |
+
+```json
+{
+  "data": [
+    {
+      "id": "s01JABC123",
+      "runId": "0f4c...",
+      "status": "READY",
+      "approvalStatus": "APPROVED",
+      "error": null,
+      "reviewedAt": "2026-08-10T14:00:00.000Z",
+      "createdAt": "2026-08-10T12:00:00.000Z",
+      "updatedAt": "2026-08-10T14:00:00.000Z",
+      "executionCount": 1
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+`runId` is Mastra's workflow run identifier; `executionCount` is the number of
+accounting rows recorded for the run.
+
+### List content workflow runs
+
+```http
+GET /api/admin/campaigns/:id/content-runs
+```
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `PENDING`, `RUNNING`, `SUSPENDED`, `CANCELED`, `READY`, or `FAILED` |
+
+```json
+{
+  "data": [
+    {
+      "id": "cr01JABC123",
+      "runId": "7a2e...",
+      "status": "READY",
+      "contentCount": 6,
+      "error": null,
+      "createdAt": "2026-08-10T15:00:00.000Z",
+      "updatedAt": "2026-08-10T15:30:00.000Z",
+      "executionCount": 1
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+`runId` is Mastra's workflow run identifier; `contentCount` is the number of
+`GeneratedContent` rows fanned out from the run.
+
+### Possible errors (both endpoints)
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID, or invalid query parameters |
+| `404` | `Campaign with ID <id> not found` |
+
+## Notes
+
+- There is no admin **create** endpoint: campaigns are created by their owner
+  through the project-scoped flow, which keeps the initial campaign lifecycle
+  consistent.
+- The previous untyped `GET /api/admin/campaigns` and
+  `GET /api/admin/campaigns/:id` handlers in the base admin controller were
+  replaced by this typed module.
