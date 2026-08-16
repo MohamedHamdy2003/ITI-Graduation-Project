@@ -1,9 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminProjectsQueryDto } from './dto/admin-projects-query.dto';
-import { AdminProjectListItem } from './types/admin-projects.types';
+import {
+  AdminProjectDetail,
+  AdminProjectListItem,
+} from './types/admin-projects.types';
 
 @Injectable()
 export class AdminProjectsService {
@@ -67,6 +70,59 @@ export class AdminProjectsService {
         knowledgeSourceCount: _count.knowledgeSources,
       })),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getProject(id: string): Promise<AdminProjectDetail> {
+    const project = await this.prisma.project.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        description: true,
+        status: true,
+        archivedAt: true,
+        brandProfile: true,
+        createdAt: true,
+        updatedAt: true,
+        user: { select: { id: true, name: true, email: true } },
+        _count: { select: { campaigns: true, knowledgeSources: true } },
+      },
+    });
+
+    if (!project) {
+      throw new NotFoundException(`Project with ID ${id} not found`);
+    }
+
+    const { user, _count, ...rest } = project;
+
+    const [strategies, contents, workflowExecutions] = await Promise.all([
+      this.prisma.marketingStrategy.count({
+        where: { campaign: { projectId: id } },
+      }),
+      this.prisma.generatedContent.count({
+        where: { campaign: { projectId: id } },
+      }),
+      this.prisma.workflowExecution.count({
+        where: {
+          OR: [
+            { strategy: { campaign: { projectId: id } } },
+            { contentRun: { campaign: { projectId: id } } },
+          ],
+        },
+      }),
+    ]);
+
+    return {
+      ...rest,
+      owner: user,
+      summary: {
+        campaigns: _count.campaigns,
+        knowledgeSources: _count.knowledgeSources,
+        strategies,
+        contents,
+        workflowExecutions,
+      },
     };
   }
 }

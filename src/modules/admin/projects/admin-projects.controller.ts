@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -25,5 +27,10 @@ export class AdminProjectsController {
   @Get()
   list(@Query() query: AdminProjectsQueryDto) {
     return this.adminProjectsService.listProjects(query);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminProjectsService.getProject(id);
   }
 }
