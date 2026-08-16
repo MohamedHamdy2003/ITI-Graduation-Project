@@ -2,8 +2,8 @@
 
 This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
-statistics, and profile updates), the dashboard overview statistics, and
-project management.
+statistics, and profile updates), the dashboard overview statistics, project
+management, and knowledge management.
 
 ## Authentication
 
@@ -694,3 +694,405 @@ Example `409` response:
 - The previous untyped `GET/PATCH/DELETE /api/admin/projects*` handlers were
   replaced by this module; the old `DELETE` behavior of silently archiving a
   project when it had campaigns was removed in favor of an explicit `409`.
+
+## Knowledge management
+
+Admin endpoints to inspect and manage project knowledge sources and their
+crawled pages. The module lives under `/api/admin/knowledge` and reuses the
+existing user-facing knowledge flow (URL safety/SSRF checks, crawler and
+indexing queue), so admin operations never bypass the protections the
+application enforces for normal users.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/knowledge/sources` | List knowledge sources with filters, sorting, pagination |
+| `GET` | `/api/admin/knowledge/sources/:id` | Get one source with project owner and crawl metadata |
+| `POST` | `/api/admin/knowledge/sources` | Create a website source and queue its first index |
+| `PATCH` | `/api/admin/knowledge/sources/:id` | Update a source's name / website URL |
+| `DELETE` | `/api/admin/knowledge/sources/:id` | Delete a source (cascades pages, removes vector index) |
+| `POST` | `/api/admin/knowledge/sources/:id/refresh` | Reset to pending and queue a recrawl + re-index |
+| `GET` | `/api/admin/knowledge/pages` | List crawled pages with filters, sorting, pagination |
+| `GET` | `/api/admin/knowledge/pages/:id` | Get one page with its source and owning project |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+### Response conventions
+
+Paginated list responses use the shared shape:
+
+```json
+{
+  "data": [ { "id": "3f0c...", "name": "Acme docs" } ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+Raw source/page text is only returned where it is the point of the endpoint
+(the page detail). Source responses carry crawl/indexing `metadata` (chunk
+count, embedding provider/model, index version, content hash) but never the
+stored source `content`, keeping responses lean.
+
+## List knowledge sources
+
+```http
+GET /api/admin/knowledge/sources
+```
+
+Returns a paginated list of knowledge sources. Every option is optional; an
+empty query returns the newest sources first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `search` | `string` | – | Case-insensitive match on source name, URL, or project name |
+| `type` | `string` | – | `WEBSITE`, `DOCUMENT`, `FACEBOOK`, or `INSTAGRAM` |
+| `status` | `string` | – | `PENDING`, `INDEXING`, `READY`, or `FAILED` |
+| `projectId` | `string` | – | UUID of the owning project |
+| `from` | `string` | – | ISO date; sources created on/after this date |
+| `to` | `string` | – | ISO date; sources created on/before this date |
+| `sortBy` | `string` | `createdAt` | `name`, `type`, `status`, `url`, `createdAt`, `updatedAt`, `indexedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "3f0c...",
+      "type": "WEBSITE",
+      "status": "READY",
+      "name": "Acme docs",
+      "url": "https://docs.example.com",
+      "error": null,
+      "indexedAt": "2026-08-10T12:30:00.000Z",
+      "createdAt": "2026-08-01T09:00:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z",
+      "project": { "id": "p_01JABC123", "name": "Acme launch" },
+      "pageCount": 12,
+      "freshness": { "status": "fresh", "checkedAt": "2026-08-10T12:30:00.000Z", "refreshAfter": "2026-08-17T12:30:00.000Z", "maxAgeDays": 7 }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+`freshness` is derived with the same logic as the user-facing source list:
+`error` for failed sources, `never-indexed` for pending sources, and
+`stale`/`fresh` otherwise (with `refreshAfter` and `maxAgeDays`).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, `type`, `status`, `projectId`, `sortBy`, `sortOrder`, or `from` later than `to` |
+
+## Get one knowledge source
+
+```http
+GET /api/admin/knowledge/sources/:id
+```
+
+Returns the source together with its project owner and crawl/indexing
+metadata.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The knowledge source's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "type": "WEBSITE",
+  "status": "READY",
+  "name": "Acme docs",
+  "url": "https://docs.example.com",
+  "metadata": { "chunkCount": 96, "embeddingProvider": "openai", "embeddingModel": "text-embedding-3-small", "indexVersion": 1, "contentHash": "5e8848...", "lastCheckedAt": "2026-08-10T12:30:00.000Z", "pageCount": 12, "crawlWarnings": [] },
+  "error": null,
+  "indexedAt": "2026-08-10T12:30:00.000Z",
+  "createdAt": "2026-08-01T09:00:00.000Z",
+  "updatedAt": "2026-08-10T12:30:00.000Z",
+  "project": {
+    "id": "p_01JABC123",
+    "name": "Acme launch",
+    "owner": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" }
+  },
+  "pageCount": 12,
+  "freshness": { "status": "fresh", "checkedAt": "2026-08-10T12:30:00.000Z", "refreshAfter": "2026-08-17T12:30:00.000Z", "maxAgeDays": 7 }
+}
+```
+
+`metadata` is `null` until the source is indexed.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Knowledge source with ID <id> not found` |
+
+## Create a knowledge source
+
+```http
+POST /api/admin/knowledge/sources
+```
+
+Creates a website source and returns `202` because the first indexing run is
+queued asynchronously. The URL goes through the same validation as the
+user-facing flow: it must be a public http(s) URL and resolve exclusively to
+public addresses (SSRF protection).
+
+### Request body
+
+```json
+{
+  "projectId": "p_01JABC123",
+  "url": "https://docs.example.com",
+  "name": "Acme docs"
+}
+```
+
+| Field | Type | Required | Rules |
+| --- | --- | --- | --- |
+| `projectId` | `string` | Yes | UUID of an existing project |
+| `url` | `string` | Yes | Public http(s) URL |
+| `name` | `string` | No | Max 160 characters; defaults to the URL's hostname |
+
+### Success response (`202`)
+
+The created source with `status: "PENDING"`.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid or unexpected body fields, or the URL fails the public-host/SSRF checks |
+| `404` | `Project with ID <projectId> not found` |
+| `503` | The knowledge indexing queue is unavailable |
+
+## Update a knowledge source
+
+```http
+PATCH /api/admin/knowledge/sources/:id
+```
+
+Updates only the fields provided. `name` is a display-only change and never
+touches persisted pages. Changing `url` re-validates the target (SSRF checks
+preserved), only works for website sources, resets the source to `PENDING`,
+and queues a fresh crawl + re-index so the stored pages follow the new URL.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The knowledge source's UUID |
+
+### Request body
+
+```json
+{
+  "name": "Acme docs (main)",
+  "url": "https://docs.example.com/v2"
+}
+```
+
+| Field | Type | Required | Rules |
+| --- | --- | --- | --- |
+| `name` | `string` | No | Between 1 and 160 characters |
+| `url` | `string` | No | Public http(s) URL; website sources only |
+
+At least one field must be provided. `status`, `error`, and `metadata` are
+system-managed and never writable.
+
+### Success response
+
+The updated source. When `url` changed, `status` is `PENDING` and the response
+is followed by an asynchronous recrawl.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid body fields, or `url` given for a non-website source |
+| `404` | `Knowledge source with ID <id> not found` |
+
+## Delete a knowledge source
+
+```http
+DELETE /api/admin/knowledge/sources/:id
+```
+
+Deletes the source. Its crawled pages are removed by the schema cascade
+(`knowledge_page` is `onDelete: Cascade`), so no orphan rows remain. The
+vector index is also removed; if the vector service is temporarily
+unavailable the deletion still succeeds and the orphaned vector is never
+returned because retrieval is source-id scoped.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The knowledge source's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "name": "Acme docs",
+  "deleted": true
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Knowledge source with ID <id> not found` |
+
+## Refresh a knowledge source
+
+```http
+POST /api/admin/knowledge/sources/:id/refresh
+```
+
+Resets the source to `PENDING`, clears its error, and queues a fresh crawl and
+re-index. Equivalent to the user-facing refresh but scoped to any source.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The knowledge source's UUID |
+
+### Success response (`202`)
+
+The source with `status: "PENDING"`.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Knowledge source with ID <id> not found` |
+| `503` | The knowledge indexing queue is unavailable |
+
+## List knowledge pages
+
+```http
+GET /api/admin/knowledge/pages
+```
+
+Returns a paginated list of crawled pages, suitable for an admin table. Only
+the page identity and its source are returned; the page text is available on
+the detail endpoint.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `search` | `string` | – | Case-insensitive match on page title or URL |
+| `sourceId` | `string` | – | UUID of the parent knowledge source |
+| `projectId` | `string` | – | UUID of the owning project (via the source) |
+| `sortBy` | `string` | `crawledAt` | `title`, `url`, `crawledAt`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `DESC` | `ASC` or `DESC` |
+
+Pages have no status column — errors surface through the nullable `error`
+field — so no status filter exists.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "9d21...",
+      "url": "https://docs.example.com/faq",
+      "title": "Frequently asked questions",
+      "error": null,
+      "crawledAt": "2026-08-10T12:28:00.000Z",
+      "createdAt": "2026-08-10T12:28:00.000Z",
+      "updatedAt": "2026-08-10T12:28:00.000Z",
+      "source": { "id": "3f0c...", "name": "Acme docs", "type": "WEBSITE", "status": "READY" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, `sourceId`, `projectId`, `sortBy`, or `sortOrder` |
+
+## Get one knowledge page
+
+```http
+GET /api/admin/knowledge/pages/:id
+```
+
+Returns the full page together with its parent source and owning project.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The knowledge page's UUID |
+
+### Success response
+
+```json
+{
+  "id": "9d21...",
+  "url": "https://docs.example.com/faq",
+  "title": "Frequently asked questions",
+  "content": "How can I...",
+  "contentHash": "5e8848...",
+  "error": null,
+  "crawledAt": "2026-08-10T12:28:00.000Z",
+  "createdAt": "2026-08-10T12:28:00.000Z",
+  "updatedAt": "2026-08-10T12:28:00.000Z",
+  "source": { "id": "3f0c...", "name": "Acme docs", "type": "WEBSITE", "status": "READY", "url": "https://docs.example.com" },
+  "project": { "id": "p_01JABC123", "name": "Acme launch" }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Knowledge page with ID <id> not found` |
+
+## Notes
+
+- There are no admin create/update/delete operations for **pages**: pages are
+  derived data generated by the crawler during indexing. They are
+  inspected through the list/detail endpoints and managed indirectly through
+  their source (refresh re-crawls them, delete removes them by cascade).
+  Exposing direct page mutation would fight the crawler's ownership of that
+  data.
+- The legacy untyped `GET /api/admin/knowledge-sources` and
+  `GET /api/admin/knowledge-sources/:id` handlers in the base admin controller
+  remain for backwards compatibility; this module's typed
+  `/api/admin/knowledge/*` endpoints are the recommended replacement.
