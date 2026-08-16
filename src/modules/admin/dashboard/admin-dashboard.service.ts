@@ -59,9 +59,7 @@ export class AdminDashboardService {
     return { from, to };
   }
 
-  async getOverview(
-    query: DashboardQueryDto,
-  ): Promise<Partial<DashboardOverview>> {
+  async getOverview(query: DashboardQueryDto): Promise<DashboardOverview> {
     const { from, to } = this.resolveRange(query);
 
     return {
