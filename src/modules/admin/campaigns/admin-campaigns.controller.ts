@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Query,
   UseGuards,
   UsePipes,
@@ -11,6 +13,7 @@ import {
 import { AdminGuard } from '../admin.guard';
 import { AdminCampaignsService } from './admin-campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
+import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
 
 @Controller('admin/campaigns')
 @UseGuards(AdminGuard)
@@ -32,5 +35,13 @@ export class AdminCampaignsController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminCampaigns.getCampaign(id);
+  }
+
+  @Patch(':id')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminUpdateCampaignDto,
+  ) {
+    return this.adminCampaigns.updateCampaign(id, dto);
   }
 }

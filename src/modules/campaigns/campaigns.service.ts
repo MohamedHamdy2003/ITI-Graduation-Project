@@ -160,6 +160,37 @@ export class CampaignsService {
   }
 
   /**
+   * Admin variant: edits a campaign regardless of project ownership. Reuses the
+   * same field validation and date-range rules as {@link update}. Editing a
+   * published campaign forces it back to DRAFT and clears `publishedAt`, so the
+   * invariant that `publishedAt` always points at the exact published version
+   * is preserved — the same rule the user-facing save-draft flow enforces.
+   */
+  async adminUpdate(id: string, dto: UpdateCampaignDto): Promise<Campaign> {
+    const campaign = await this.findCampaignOrFail(id);
+
+    return this.prisma.campaign.update({
+      where: { id },
+      data: {
+        ...this.buildUpdateData(campaign, dto),
+        ...(campaign.status === CampaignStatus.PUBLISHED
+          ? { status: CampaignStatus.DRAFT, publishedAt: null }
+          : {}),
+      },
+    });
+  }
+
+  private async findCampaignOrFail(id: string): Promise<Campaign> {
+    const campaign = await this.prisma.campaign.findUnique({ where: { id } });
+
+    if (!campaign) {
+      throw new NotFoundException(`Campaign ${id} not found`);
+    }
+
+    return campaign;
+  }
+
+  /**
    * Saves edits and moves the campaign back to draft. Used by the editor's
    * "Save draft" action, which must never leave a campaign published.
    *

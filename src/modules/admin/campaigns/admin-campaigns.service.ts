@@ -8,6 +8,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CampaignsService } from '../../campaigns/campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
+import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
 import type {
   AdminCampaignDetail,
   AdminCampaignListItem,
@@ -169,5 +170,9 @@ export class AdminCampaignsService {
         workflowExecutions,
       },
     };
+  }
+
+  async updateCampaign(id: string, dto: AdminUpdateCampaignDto) {
+    return this.campaigns.adminUpdate(id, dto);
   }
 }
