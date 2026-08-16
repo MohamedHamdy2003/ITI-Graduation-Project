@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type {
   Prisma,
   SocialConnectionProvider,
@@ -79,9 +79,53 @@ export class AdminSocialPublicationsService {
   ) {}
 
   async listPublications(query: AdminSocialPublicationsQueryDto) {
-    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      status,
+      platform,
+      socialAccountId,
+      campaignId,
+      projectId,
+      from,
+      to,
+      search,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
 
     const where: Prisma.SocialPublicationWhereInput = {};
+    if (status) where.status = status;
+    if (platform) where.platform = platform;
+    if (socialAccountId) where.socialAccountId = socialAccountId;
+    const relationFilters: Prisma.SocialPublicationWhereInput[] = [];
+    if (campaignId) relationFilters.push({ content: { campaignId } });
+    if (projectId) {
+      relationFilters.push({ content: { campaign: { projectId } } });
+    }
+    if (relationFilters.length > 0) where.AND = relationFilters;
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { accountName: { contains: normalizedSearch, mode: 'insensitive' } },
+        {
+          content: {
+            title: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+      ];
+    }
 
     const orderBy: Prisma.SocialPublicationOrderByWithRelationInput = sortBy
       ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }

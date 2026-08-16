@@ -1,5 +1,17 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { SocialPlatform, SocialPublicationStatus } from '@prisma/client';
 
 export const ADMIN_SOCIAL_PUBLICATION_SORT_FIELDS = [
   'status',
@@ -42,4 +54,37 @@ export class AdminSocialPublicationsQueryDto {
   @IsOptional()
   @IsIn(ADMIN_SOCIAL_PUBLICATION_SORT_DIRECTIONS)
   sortOrder?: AdminSocialPublicationSortDirection;
+
+  @IsOptional()
+  @IsEnum(SocialPublicationStatus)
+  status?: SocialPublicationStatus;
+
+  @IsOptional()
+  @IsEnum(SocialPlatform)
+  platform?: SocialPlatform;
+
+  @IsOptional()
+  @IsUUID()
+  socialAccountId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  campaignId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
 }
