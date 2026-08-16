@@ -30,9 +30,7 @@ import { AdminUpdateKnowledgeSourceDto } from './dto/admin-update-knowledge-sour
   }),
 )
 export class AdminKnowledgeController {
-  constructor(
-    private readonly adminKnowledge: AdminKnowledgeService,
-  ) {}
+  constructor(private readonly adminKnowledge: AdminKnowledgeService) {}
 
   @Get('sources')
   listSources(@Query() query: AdminKnowledgeSourcesQueryDto) {

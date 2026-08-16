@@ -207,12 +207,10 @@ export class AdminKnowledgeService {
     ]);
 
     return {
-      data: items.map(
-        ({ source, ...page }): AdminKnowledgePageListItem => ({
-          ...page,
-          source,
-        }),
-      ),
+      data: items.map(({ source, ...page }): AdminKnowledgePageListItem => ({
+        ...page,
+        source,
+      })),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
@@ -271,9 +269,7 @@ export class AdminKnowledgeService {
       select: { id: true },
     });
     if (!project) {
-      throw new NotFoundException(
-        `Project with ID ${dto.projectId} not found`,
-      );
+      throw new NotFoundException(`Project with ID ${dto.projectId} not found`);
     }
     return this.knowledge.adminCreateWebsite(dto.projectId, {
       url: dto.url,
