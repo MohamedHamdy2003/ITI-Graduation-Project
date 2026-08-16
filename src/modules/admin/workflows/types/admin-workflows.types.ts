@@ -74,3 +74,30 @@ export interface AdminWorkflowAgentItem {
   estimatedCostUsd: number | null;
   costUnit: string | null;
 }
+
+/** Aggregate workflow statistics for the admin dashboard. */
+export interface AdminWorkflowStatistics {
+  totalExecutions: number;
+  byWorkflow: Array<{ workflowId: string; count: number }>;
+  byKind: Array<{ kind: WorkflowExecutionKind; count: number }>;
+  byStatus: Array<{ status: WorkflowRunStatus; count: number }>;
+  successful: number;
+  failed: number;
+  canceled: number;
+  pending: number;
+  totalTokens: number;
+  totalCostUsd: number | null;
+  averageDurationMs: number | null;
+  averageCostUsd: number | null;
+  costByWorkflow: Array<{
+    workflowId: string;
+    estimatedCostUsd: number | null;
+  }>;
+  byModel: Array<{
+    provider: string;
+    model: string;
+    executionCount: number;
+    totalTokens: number;
+    estimatedCostUsd: number | null;
+  }>;
+}
