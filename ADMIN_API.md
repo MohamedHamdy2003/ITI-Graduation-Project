@@ -3,8 +3,8 @@
 This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
 statistics, and profile updates), the dashboard overview statistics, project
-management, knowledge management, campaign management, and workflow execution
-management & accounting.
+management, knowledge management, campaign management, workflow execution
+management & accounting, and social publications management.
 
 ## Authentication
 
@@ -1901,3 +1901,267 @@ the mean wall-clock time over executions with both timestamps.
   per-model usage are. This phase exposes exactly what is stored and does not
   invent the rest; the future observability phase can enrich the pipeline
   without changing this API's contract.
+
+## Social publications management
+
+Admin endpoints to inspect and safely manage social publication records. The
+module lives under `/api/admin/social/publications` and reuses the existing
+publication service rules, so admin operations never bypass the publishing
+lifecycle the application enforces for owners.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/social/publications` | List publications with filters, sorting, pagination |
+| `GET` | `/api/admin/social/publications/:id` | One publication with content/campaign/project/account refs |
+| `PATCH` | `/api/admin/social/publications/:id` | Edit the caption of a pre-publish or failed publication |
+| `DELETE` | `/api/admin/social/publications/:id` | Cancel a queued/scheduled publication |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+### Lifecycle and deletion semantics
+
+A publication moves through `QUEUED`, `SCHEDULED`, `PUBLISHING`, `PUBLISHED`,
+`FAILED`, or `CANCELLED`. The domain model has **no hard delete**: the
+user-facing `DELETE` cancels a queued/scheduled publication (a revision bump
+invalidates the queued BullMQ job so it never fires). The admin `DELETE`
+follows the same rule — hard-deleting a record would leave its queued job or an
+already-live external post orphaned, so it is intentionally not offered.
+
+Only safe publication data is ever returned. Social account and connection
+responses include id, platform, names, and statuses but **never** access
+tokens, refresh tokens, ciphertext, or OAuth secrets.
+
+## List social publications
+
+```http
+GET /api/admin/social/publications
+```
+
+Returns a paginated list of publications. Every option is optional; an empty
+query returns the newest publications first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `QUEUED`, `SCHEDULED`, `PUBLISHING`, `PUBLISHED`, `FAILED`, or `CANCELLED` |
+| `platform` | `string` | – | `FACEBOOK` or `INSTAGRAM` |
+| `socialAccountId` | `string` | – | UUID of the linked social account |
+| `campaignId` | `string` | – | UUID of the owning campaign (via the content) |
+| `projectId` | `string` | – | UUID of the owning project (via the content) |
+| `from` | `string` | – | ISO date; publications created on/after this date |
+| `to` | `string` | – | ISO date; publications created on/before this date |
+| `search` | `string` | – | Case-insensitive match on account name or content title |
+| `sortBy` | `string` | `createdAt` | `status`, `platform`, `scheduledFor`, `publishedAt`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`. Project/campaign
+filters are combined with AND.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "pub_01JABC123",
+      "status": "SCHEDULED",
+      "scheduledFor": "2026-08-11T09:00:00.000Z",
+      "caption": "Launch day is here",
+      "platform": "INSTAGRAM",
+      "accountName": "Acme",
+      "externalAccountId": "1789...",
+      "publishedAt": null,
+      "externalPostId": null,
+      "error": null,
+      "revision": 1,
+      "createdAt": "2026-08-10T12:30:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z",
+      "content": { "id": "c01JABC123", "title": "Launch teaser" },
+      "campaign": { "id": "cam01JABC123", "name": "Acme launch" },
+      "project": { "id": "p_01JABC123", "name": "Acme launch" },
+      "socialAccount": {
+        "id": "acc01JABC123",
+        "platform": "INSTAGRAM",
+        "name": "Acme",
+        "username": "acme",
+        "imageUrl": null,
+        "externalId": "1789...",
+        "selected": true,
+        "available": true,
+        "connection": {
+          "id": "con01JABC123",
+          "provider": "META",
+          "status": "ACTIVE",
+          "lastSyncedAt": "2026-08-10T12:00:00.000Z",
+          "lastError": null
+        }
+      }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+`content`/`campaign`/`project`/`socialAccount` are `null` when the linked
+record is missing.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, filter values, `sortBy`, `sortOrder`, or `from` later than `to` |
+
+## Get one social publication
+
+```http
+GET /api/admin/social/publications/:id
+```
+
+Returns a full view of one publication: scheduling, publishing result/error,
+and the related content, campaign, project (with owner), and social account.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The social publication's UUID |
+
+### Success response
+
+```json
+{
+  "id": "pub_01JABC123",
+  "status": "PUBLISHED",
+  "scheduledFor": "2026-08-11T09:00:00.000Z",
+  "caption": "Launch day is here",
+  "mediaUrl": null,
+  "platform": "INSTAGRAM",
+  "accountName": "Acme",
+  "externalAccountId": "1789...",
+  "publishedAt": "2026-08-11T09:00:00.000Z",
+  "externalPostId": "1789post...",
+  "error": null,
+  "revision": 1,
+  "createdAt": "2026-08-10T12:30:00.000Z",
+  "updatedAt": "2026-08-11T09:00:00.000Z",
+  "content": { "id": "c01JABC123", "title": "Launch teaser", "type": "instagram_post", "format": "MARKDOWN", "status": "READY" },
+  "campaign": { "id": "cam01JABC123", "name": "Acme launch" },
+  "project": { "id": "p_01JABC123", "name": "Acme launch", "owner": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" } },
+  "socialAccount": {
+    "id": "acc01JABC123",
+    "platform": "INSTAGRAM",
+    "name": "Acme",
+    "username": "acme",
+    "imageUrl": null,
+    "externalId": "1789...",
+    "selected": true,
+    "available": true,
+    "connection": { "id": "con01JABC123", "provider": "META", "status": "ACTIVE", "lastSyncedAt": "2026-08-10T12:00:00.000Z", "lastError": null }
+  }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Social publication with ID <id> not found` |
+
+## Update a social publication
+
+```http
+PATCH /api/admin/social/publications/:id
+```
+
+Edits the caption. Only `QUEUED`, `SCHEDULED`, and `FAILED` publications can be
+edited: the queue worker reads the caption from the row when the job fires, so
+an edit before publishing is picked up, while published, in-flight, or
+cancelled records are immutable. No other field is writable — status,
+scheduling, platform, external ids, and the revision are system-managed.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The social publication's UUID |
+
+### Request body
+
+```json
+{
+  "caption": "Launch day is here — updated copy"
+}
+```
+
+| Field | Type | Required | Rules |
+| --- | --- | --- | --- |
+| `caption` | `string` | Yes | Between 1 and 2200 characters (after trimming) |
+
+### Success response
+
+The updated publication (same shape as the detail response).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid body, caption empty after trimming, or `id` not a valid UUID |
+| `404` | `Social publication with ID <id> not found` |
+| `409` | The publication is not in an editable state (e.g. already published) |
+
+## Delete a social publication
+
+```http
+DELETE /api/admin/social/publications/:id
+```
+
+Cancels the publication, following the domain's safe lifecycle: only
+`QUEUED`/`SCHEDULED` publications can be cancelled, and the revision is bumped
+so any queued BullMQ job is invalidated and never publishes. Already
+published, in-flight, failed, or cancelled records return `409`. Records are
+never hard-deleted.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The social publication's UUID |
+
+### Success response
+
+```json
+{
+  "id": "pub_01JABC123",
+  "status": "CANCELLED",
+  "cancelled": true
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Social publication with ID <id> not found` |
+| `409` | The publication cannot be cancelled in its current state |
+
+## Notes
+
+- The existing untyped `GET /api/admin/publications` and
+  `GET /api/admin/publications/:id` handlers in the base admin controller remain
+  for backwards compatibility; this module's typed
+  `/api/admin/social/publications/*` endpoints are the recommended replacement.
+- Retrying a failed publication remains a user-facing action
+  (`POST /publications/:id/retry`); it is deliberately not re-exposed as an
+  admin-only operation because the domain flow is already owner-scoped.
