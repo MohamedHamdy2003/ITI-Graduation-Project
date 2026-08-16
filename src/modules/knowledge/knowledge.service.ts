@@ -31,6 +31,11 @@ import {
 // Storefront homepages routinely include large product/catalog markup. Allow a
 // bounded HTML response, then cap the extracted text before it reaches the
 // embedding queue so one website cannot dominate a project's knowledge index.
+export interface AdminUpdateSourceInput {
+  name?: string;
+  url?: string;
+}
+
 @Injectable()
 export class KnowledgeService {
   private readonly logger = new Logger(KnowledgeService.name);
@@ -204,6 +209,53 @@ export class KnowledgeService {
     return this.prisma.knowledgeSource.findUniqueOrThrow({
       where: { id: source.id },
     });
+  }
+
+  /**
+   * Admin variant: update a source regardless of project ownership. A URL
+   * change re-validates the target (SSRF/public-host checks preserved) and
+   * queues a fresh crawl + re-index; a name change only updates the display
+   * name and never touches persisted pages.
+   */
+  async adminUpdateSource(sourceId: string, input: AdminUpdateSourceInput) {
+    const source = await this.findSourceByIdOrFail(sourceId);
+
+    const data: Prisma.KnowledgeSourceUpdateInput = {};
+    let reprocess = false;
+
+    if (input.name !== undefined) {
+      data.name = input.name.trim();
+    }
+    if (input.url !== undefined) {
+      if (source.type !== KnowledgeSourceType.WEBSITE) {
+        throw new BadRequestException(
+          'URL can only be changed on website knowledge sources',
+        );
+      }
+      data.url = await this.validateWebsiteUrl(input.url);
+      reprocess = true;
+    }
+
+    if (reprocess) {
+      data.status = KnowledgeSourceStatus.PENDING;
+      data.error = null;
+    }
+
+    const updated = await this.prisma.knowledgeSource.update({
+      where: { id: sourceId },
+      data,
+    });
+    if (reprocess) await this.enqueue(sourceId);
+    return updated;
+  }
+
+  private async findSourceByIdOrFail(sourceId: string) {
+    const source = await this.prisma.knowledgeSource.findUnique({
+      where: { id: sourceId },
+    });
+    if (!source)
+      throw new NotFoundException(`Knowledge source ${sourceId} not found`);
+    return source;
   }
 
   async remove(userId: string, projectId: string, sourceId: string) {

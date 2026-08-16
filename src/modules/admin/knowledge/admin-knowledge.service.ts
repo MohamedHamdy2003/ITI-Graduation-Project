@@ -13,6 +13,7 @@ import {
 import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
 import { AdminKnowledgePagesQueryDto } from './dto/admin-knowledge-pages-query.dto';
 import { AdminCreateKnowledgeSourceDto } from './dto/admin-create-knowledge-source.dto';
+import { AdminUpdateKnowledgeSourceDto } from './dto/admin-update-knowledge-source.dto';
 import type {
   AdminKnowledgePageDetail,
   AdminKnowledgePageListItem,
@@ -278,5 +279,9 @@ export class AdminKnowledgeService {
       url: dto.url,
       name: dto.name,
     });
+  }
+
+  async updateSource(id: string, dto: AdminUpdateKnowledgeSourceDto) {
+    return this.knowledge.adminUpdateSource(id, dto);
   }
 }
