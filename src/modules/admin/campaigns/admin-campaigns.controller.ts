@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -43,5 +44,10 @@ export class AdminCampaignsController {
     @Body() dto: AdminUpdateCampaignDto,
   ) {
     return this.adminCampaigns.updateCampaign(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminCampaigns.deleteCampaign(id);
   }
 }

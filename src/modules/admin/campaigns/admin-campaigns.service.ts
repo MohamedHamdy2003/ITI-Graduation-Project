@@ -175,4 +175,8 @@ export class AdminCampaignsService {
   async updateCampaign(id: string, dto: AdminUpdateCampaignDto) {
     return this.campaigns.adminUpdate(id, dto);
   }
+
+  async deleteCampaign(id: string) {
+    return this.campaigns.adminRemove(id);
+  }
 }

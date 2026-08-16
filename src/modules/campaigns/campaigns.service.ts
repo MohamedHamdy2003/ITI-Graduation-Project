@@ -261,6 +261,22 @@ export class CampaignsService {
   }
 
   /**
+   * Admin variant: deletes a campaign regardless of project ownership. The
+   * schema cascade removes its strategies, content runs, and generated content
+   * (and, through them, workflow executions and social publications), so no
+   * orphan rows are left behind.
+   */
+  async adminRemove(
+    id: string,
+  ): Promise<{ id: string; name: string; deleted: boolean }> {
+    const campaign = await this.findCampaignOrFail(id);
+
+    await this.prisma.campaign.delete({ where: { id } });
+
+    return { id, name: campaign.name, deleted: true };
+  }
+
+  /**
    * Shared ownership check: resolves the campaign only when its parent project
    * belongs to the given user, otherwise throws 404.
    */
