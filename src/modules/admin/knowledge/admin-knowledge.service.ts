@@ -296,4 +296,8 @@ export class AdminKnowledgeService {
     await this.knowledge.adminRemove(id);
     return { id, name: source.name, deleted: true };
   }
+
+  async refreshSource(id: string) {
+    return this.knowledge.adminRefresh(id);
+  }
 }

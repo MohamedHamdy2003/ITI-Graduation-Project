@@ -201,13 +201,24 @@ export class KnowledgeService {
   async refresh(userId: string, projectId: string, sourceId: string) {
     this.ensureEnabled();
     const source = await this.findOwned(userId, projectId, sourceId);
+    return this.refreshSourceById(source.id);
+  }
+
+  /** Admin variant: refresh a source regardless of project ownership. */
+  async adminRefresh(sourceId: string) {
+    this.ensureEnabled();
+    return this.refreshSourceById(sourceId);
+  }
+
+  private async refreshSourceById(sourceId: string) {
+    await this.findSourceByIdOrFail(sourceId);
     await this.prisma.knowledgeSource.update({
-      where: { id: source.id },
+      where: { id: sourceId },
       data: { status: KnowledgeSourceStatus.PENDING, error: null },
     });
-    await this.enqueue(source.id);
+    await this.enqueue(sourceId);
     return this.prisma.knowledgeSource.findUniqueOrThrow({
-      where: { id: source.id },
+      where: { id: sourceId },
     });
   }
 

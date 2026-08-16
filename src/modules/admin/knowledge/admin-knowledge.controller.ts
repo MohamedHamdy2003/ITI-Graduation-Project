@@ -72,4 +72,10 @@ export class AdminKnowledgeController {
   removeSource(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminKnowledge.deleteSource(id);
   }
+
+  @Post('sources/:id/refresh')
+  @HttpCode(202)
+  refreshSource(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminKnowledge.refreshSource(id);
+  }
 }
