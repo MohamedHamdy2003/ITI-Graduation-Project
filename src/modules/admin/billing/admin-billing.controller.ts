@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -25,5 +27,10 @@ export class AdminBillingController {
   @Get('subscriptions')
   listSubscriptions(@Query() query: AdminBillingSubscriptionsQueryDto) {
     return this.adminBilling.listSubscriptions(query);
+  }
+
+  @Get('subscriptions/:id')
+  getSubscription(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminBilling.getSubscription(id);
   }
 }

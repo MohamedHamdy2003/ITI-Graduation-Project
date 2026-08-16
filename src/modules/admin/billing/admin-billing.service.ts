@@ -1,9 +1,16 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
-import type { AdminSubscriptionListItem } from './types/admin-billing.types';
+import type {
+  AdminSubscriptionDetail,
+  AdminSubscriptionListItem,
+} from './types/admin-billing.types';
 
 @Injectable()
 export class AdminBillingService {
@@ -71,6 +78,41 @@ export class AdminBillingService {
         this.presentSubscription(item),
       ),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getSubscription(id: string): Promise<AdminSubscriptionDetail> {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { id },
+      select: {
+        ...this.subscriptionSelect,
+        ...this.subscriptionRefsSelect,
+        stripeCustomerId: true,
+        stripeSubscriptionId: true,
+        stripePriceId: true,
+        checkoutSessionId: true,
+        stripeScheduleId: true,
+      },
+    });
+
+    if (!subscription) {
+      throw new NotFoundException(`Subscription with ID ${id} not found`);
+    }
+
+    const [quoteCount, eventCount] = await Promise.all([
+      this.prisma.planChangeQuote.count({ where: { subscriptionId: id } }),
+      this.prisma.subscriptionEvent.count({ where: { subscriptionId: id } }),
+    ]);
+
+    return {
+      ...this.presentSubscription(subscription),
+      stripeCustomerId: subscription.stripeCustomerId,
+      stripeSubscriptionId: subscription.stripeSubscriptionId,
+      stripePriceId: subscription.stripePriceId,
+      checkoutSessionId: subscription.checkoutSessionId,
+      stripeScheduleId: subscription.stripeScheduleId,
+      quoteCount,
+      eventCount,
     };
   }
 
