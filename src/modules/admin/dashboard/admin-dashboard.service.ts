@@ -2,10 +2,12 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
+  ContentStats,
   DashboardOverview,
   ProjectStats,
   SubscriptionStats,
   UserStats,
+  WorkflowStats,
 } from './types/dashboard.types';
 
 /** Default window (days) used for windowed metrics when no range is given. */
@@ -63,6 +65,8 @@ export class AdminDashboardService {
       users: await this.getUserStats(from, to),
       projects: await this.getProjectStats(from, to),
       subscriptions: await this.getSubscriptionStats(),
+      workflows: await this.getWorkflowStats(),
+      content: await this.getContentStats(),
     };
   }
 
@@ -167,6 +171,64 @@ export class AdminDashboardService {
       })),
       planChangeRevenueCents: revenue._sum.amountDueCents ?? 0,
       chargedPlanChanges: revenue._count._all,
+    };
+  }
+
+  /**
+   * Workflow execution statistics (strategy, revision, and content runs).
+   * successful = READY, failed = FAILED, pending = PENDING/RUNNING/SUSPENDED.
+   */
+  private async getWorkflowStats(): Promise<WorkflowStats> {
+    const [total, statusGroups, kindGroups] = await Promise.all([
+      this.prisma.workflowExecution.count(),
+      this.prisma.workflowExecution.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.workflowExecution.groupBy({
+        by: ['kind'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byStatus = statusGroups.map((group) => ({
+      status: group.status,
+      count: group._count._all,
+    }));
+
+    const countFor = (status: string) =>
+      byStatus.find((entry) => entry.status === status)?.count ?? 0;
+
+    return {
+      total,
+      successful: countFor('READY'),
+      failed: countFor('FAILED'),
+      pending:
+        countFor('PENDING') + countFor('RUNNING') + countFor('SUSPENDED'),
+      byStatus,
+      byKind: kindGroups.map((group) => ({
+        kind: group.kind,
+        count: group._count._all,
+      })),
+    };
+  }
+
+  /** Generated-content statistics, grouped by status. */
+  private async getContentStats(): Promise<ContentStats> {
+    const [total, statusGroups] = await Promise.all([
+      this.prisma.generatedContent.count(),
+      this.prisma.generatedContent.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    return {
+      total,
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
+        count: group._count._all,
+      })),
     };
   }
 }
