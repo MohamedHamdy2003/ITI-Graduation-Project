@@ -410,7 +410,7 @@ export class AdminBillingService {
       type: event.type,
       subscriptionId: event.subscriptionId,
       processedAt: event.processedAt,
-      payload: event.payload,
+      payload: sanitizeStripePayload(event.payload),
       subscription: event.subscription,
     };
   }
@@ -645,4 +645,35 @@ export class AdminBillingService {
       pendingPlan: subscription.pendingPlan,
     };
   }
+}
+
+/** Keys whose values are never surfaced from a stored Stripe webhook payload. */
+const SENSITIVE_PAYLOAD_KEYS = new Set([
+  'client_secret',
+  'idempotency_key',
+  'api_key',
+  'secret',
+]);
+
+/**
+ * Recursively strips known-sensitive keys from a stored Stripe Event payload
+ * before it is exposed to the admin dashboard. Stripe never includes card
+ * numbers, but client secrets and idempotency keys are payment credentials
+ * that an admin listing does not need.
+ */
+function sanitizeStripePayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(sanitizeStripePayload);
+  }
+  if (value && typeof value === 'object') {
+    const result: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(
+      value as Record<string, unknown>,
+    )) {
+      if (SENSITIVE_PAYLOAD_KEYS.has(key)) continue;
+      result[key] = sanitizeStripePayload(child);
+    }
+    return result;
+  }
+  return value;
 }
