@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
   DashboardOverview,
+  ProjectStats,
   UserStats,
 } from './types/dashboard.types';
 
@@ -59,6 +60,7 @@ export class AdminDashboardService {
     return {
       range: { from: from.toISOString(), to: to.toISOString() },
       users: await this.getUserStats(from, to),
+      projects: await this.getProjectStats(from, to),
     };
   }
 
@@ -87,6 +89,32 @@ export class AdminDashboardService {
       unverified,
       byRole: roleGroups.map((group) => ({
         role: group.role,
+        count: group._count._all,
+      })),
+    };
+  }
+
+  /**
+   * Project statistics. `recent` counts projects created inside the window;
+   * `total` and `byStatus` are all-time.
+   */
+  private async getProjectStats(from: Date, to: Date): Promise<ProjectStats> {
+    const [total, recent, statusGroups] = await Promise.all([
+      this.prisma.project.count(),
+      this.prisma.project.count({
+        where: { createdAt: { gte: from, lte: to } },
+      }),
+      this.prisma.project.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    return {
+      total,
+      recent,
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
         count: group._count._all,
       })),
     };
