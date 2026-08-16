@@ -12,6 +12,7 @@ import { AdminGuard } from '../admin.guard';
 import { AdminBillingService } from './admin-billing.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
 import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
+import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto';
 
 @Controller('admin/billing')
 @UseGuards(AdminGuard)
@@ -43,5 +44,15 @@ export class AdminBillingController {
   @Get('plans/:id')
   getPlan(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminBilling.getPlan(id);
+  }
+
+  @Get('quotes')
+  listQuotes(@Query() query: AdminBillingQuotesQueryDto) {
+    return this.adminBilling.listQuotes(query);
+  }
+
+  @Get('quotes/:id')
+  getQuote(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminBilling.getQuote(id);
   }
 }

@@ -8,8 +8,11 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
 import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
+import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto';
 import type {
   AdminPlan,
+  AdminPlanChangeQuoteDetail,
+  AdminPlanChangeQuoteListItem,
   AdminSubscriptionDetail,
   AdminSubscriptionListItem,
 } from './types/admin-billing.types';
@@ -182,6 +185,137 @@ export class AdminBillingService {
     createdAt: true,
     updatedAt: true,
   } satisfies Prisma.PlanSelect;
+
+  async listQuotes(query: AdminBillingQuotesQueryDto) {
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      userId,
+      planId,
+      kind,
+      consumed,
+      from,
+      to,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
+
+    const where: Prisma.PlanChangeQuoteWhereInput = {};
+    if (userId) where.userId = userId;
+    if (planId) where.planId = planId;
+    if (kind) where.kind = kind;
+    if (consumed !== undefined) {
+      where.consumedAt = consumed === 'true' ? { not: null } : null;
+    }
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
+
+    const orderBy: Prisma.PlanChangeQuoteOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { createdAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.planChangeQuote.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          subscriptionId: true,
+          userId: true,
+          kind: true,
+          planId: true,
+          interval: true,
+          amountDueCents: true,
+          currency: true,
+          unusedCreditCents: true,
+          newPlanChargeCents: true,
+          effectiveAt: true,
+          expiresAt: true,
+          consumedAt: true,
+          createdAt: true,
+          subscription: {
+            select: { user: { select: { id: true, name: true, email: true } } },
+          },
+          plan: { select: { id: true, code: true, name: true } },
+        },
+      }),
+      this.prisma.planChangeQuote.count({ where }),
+    ]);
+
+    return {
+      data: items.map(
+        ({ subscription, ...quote }): AdminPlanChangeQuoteListItem => ({
+          ...quote,
+          user: subscription.user,
+        }),
+      ),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getQuote(id: string): Promise<AdminPlanChangeQuoteDetail> {
+    const quote = await this.prisma.planChangeQuote.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        subscriptionId: true,
+        userId: true,
+        kind: true,
+        planId: true,
+        interval: true,
+        fromPriceId: true,
+        targetPriceId: true,
+        amountDueCents: true,
+        currency: true,
+        unusedCreditCents: true,
+        newPlanChargeCents: true,
+        creditsLimit: true,
+        creditsUsed: true,
+        creditsNewLimit: true,
+        effectiveAt: true,
+        expiresAt: true,
+        consumedAt: true,
+        createdAt: true,
+        subscription: {
+          select: {
+            id: true,
+            status: true,
+            user: { select: { id: true, name: true, email: true } },
+            plan: { select: { id: true, code: true, name: true } },
+          },
+        },
+        plan: { select: { id: true, code: true, name: true } },
+      },
+    });
+
+    if (!quote) {
+      throw new NotFoundException(`Plan change quote with ID ${id} not found`);
+    }
+
+    const { subscription, ...rest } = quote;
+    return {
+      ...rest,
+      user: subscription.user,
+      subscription: subscription
+        ? {
+            id: subscription.id,
+            status: subscription.status,
+            plan: subscription.plan,
+          }
+        : null,
+    };
+  }
 
   protected subscriptionSelect = {
     id: true,

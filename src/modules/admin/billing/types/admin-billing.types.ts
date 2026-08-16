@@ -88,6 +88,16 @@ export interface AdminPlanChangeQuoteListItem {
   plan: AdminBillingPlanRef;
 }
 
+/** Full plan-change quote with the subscription it was created against. */
+export interface AdminPlanChangeQuoteDetail extends AdminPlanChangeQuoteListItem {
+  fromPriceId: string | null;
+  targetPriceId: string;
+  creditsLimit: number;
+  creditsUsed: number;
+  creditsNewLimit: number;
+  subscription: AdminSubscriptionSummary | null;
+}
+
 /** One row of the admin Stripe subscription-event audit listing. */
 export interface AdminSubscriptionEventListItem {
   id: string;
