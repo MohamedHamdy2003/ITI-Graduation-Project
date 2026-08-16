@@ -199,34 +199,27 @@ export class AdminWorkflowsService {
   } as const;
 
   async getExecution(id: string): Promise<AdminWorkflowExecutionDetail> {
-    const execution = await this.prisma.workflowExecution.findUnique({
-      where: { id },
-      select: {
-        ...this.executionSelect,
-        strategyId: true,
-        contentRunId: true,
-        strategy: {
-          select: {
-            input: true,
-            output: true,
-            suspendPayload: true,
-            campaign: this.campaignRefSelect,
-          },
+    const execution = await this.findExecutionOrFail(id, {
+      ...this.executionSelect,
+      strategyId: true,
+      contentRunId: true,
+      strategy: {
+        select: {
+          input: true,
+          output: true,
+          suspendPayload: true,
+          campaign: this.campaignRefSelect,
         },
-        contentRun: {
-          select: {
-            input: true,
-            output: true,
-            suspendPayload: true,
-            campaign: this.campaignRefSelect,
-          },
+      },
+      contentRun: {
+        select: {
+          input: true,
+          output: true,
+          suspendPayload: true,
+          campaign: this.campaignRefSelect,
         },
       },
     });
-
-    if (!execution) {
-      throw new NotFoundException(`Workflow execution with ID ${id} not found`);
-    }
 
     // Read-repair stale accounting for this single execution before presenting
     // it, matching how the strategy detail endpoint keeps usage fresh.
@@ -251,17 +244,29 @@ export class AdminWorkflowsService {
   }
 
   async getExecutionAgents(id: string) {
+    const execution = await this.findExecutionOrFail(id, {
+      modelBreakdown: true,
+    });
+
+    const agents = parseModelBreakdown(execution.modelBreakdown);
+    return { data: agents, meta: { total: agents.length } };
+  }
+
+  /** Loads one execution or throws a consistent 404. */
+  private async findExecutionOrFail<T extends Prisma.WorkflowExecutionSelect>(
+    id: string,
+    select: T,
+  ) {
     const execution = await this.prisma.workflowExecution.findUnique({
       where: { id },
-      select: { modelBreakdown: true },
+      select,
     });
 
     if (!execution) {
       throw new NotFoundException(`Workflow execution with ID ${id} not found`);
     }
 
-    const agents = parseModelBreakdown(execution.modelBreakdown);
-    return { data: agents, meta: { total: agents.length } };
+    return execution;
   }
 
   async getStatistics(): Promise<AdminWorkflowStatistics> {
