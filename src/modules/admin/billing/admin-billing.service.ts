@@ -1,8 +1,105 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
+import type { AdminSubscriptionListItem } from './types/admin-billing.types';
 
 @Injectable()
 export class AdminBillingService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listSubscriptions(query: AdminBillingSubscriptionsQueryDto) {
+    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+
+    const where: Prisma.SubscriptionWhereInput = {};
+
+    const orderBy: Prisma.SubscriptionOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { createdAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.subscription.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          ...this.subscriptionSelect,
+          ...this.subscriptionRefsSelect,
+        },
+      }),
+      this.prisma.subscription.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item): AdminSubscriptionListItem =>
+        this.presentSubscription(item),
+      ),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  protected subscriptionSelect = {
+    id: true,
+    userId: true,
+    status: true,
+    planId: true,
+    billingInterval: true,
+    currentPeriodStart: true,
+    currentPeriodEnd: true,
+    cancelAtPeriodEnd: true,
+    canceledAt: true,
+    pendingPlanId: true,
+    pendingInterval: true,
+    pendingEffectiveAt: true,
+    createdAt: true,
+    updatedAt: true,
+  } satisfies Prisma.SubscriptionSelect;
+
+  protected subscriptionRefsSelect = {
+    user: { select: { id: true, name: true, email: true } },
+    plan: { select: { id: true, code: true, name: true } },
+    pendingPlan: { select: { id: true, code: true, name: true } },
+  } satisfies Prisma.SubscriptionSelect;
+
+  protected presentSubscription(subscription: {
+    id: string;
+    userId: string;
+    status: Prisma.SubscriptionGetPayload<object>['status'];
+    planId: string | null;
+    billingInterval: Prisma.SubscriptionGetPayload<object>['billingInterval'];
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
+    cancelAtPeriodEnd: boolean;
+    canceledAt: Date | null;
+    pendingPlanId: string | null;
+    pendingInterval: Prisma.SubscriptionGetPayload<object>['pendingInterval'];
+    pendingEffectiveAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    user: { id: string; name: string; email: string };
+    plan: { id: string; code: string; name: string } | null;
+    pendingPlan: { id: string; code: string; name: string } | null;
+  }): AdminSubscriptionListItem {
+    return {
+      id: subscription.id,
+      userId: subscription.userId,
+      status: subscription.status,
+      planId: subscription.planId,
+      billingInterval: subscription.billingInterval,
+      currentPeriodStart: subscription.currentPeriodStart,
+      currentPeriodEnd: subscription.currentPeriodEnd,
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+      canceledAt: subscription.canceledAt,
+      pendingPlanId: subscription.pendingPlanId,
+      pendingInterval: subscription.pendingInterval,
+      pendingEffectiveAt: subscription.pendingEffectiveAt,
+      createdAt: subscription.createdAt,
+      updatedAt: subscription.updatedAt,
+      user: subscription.user,
+      plan: subscription.plan,
+      pendingPlan: subscription.pendingPlan,
+    };
+  }
 }
