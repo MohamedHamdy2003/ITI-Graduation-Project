@@ -9,7 +9,9 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { CampaignsService } from '../../campaigns/campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
 import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
+import { AdminCampaignContentsQueryDto } from './dto/admin-campaign-contents-query.dto';
 import type {
+  AdminCampaignContentListItem,
   AdminCampaignDetail,
   AdminCampaignListItem,
 } from './types/admin-campaigns.types';
@@ -186,5 +188,57 @@ export class AdminCampaignsService {
 
   async unpublishCampaign(id: string) {
     return this.campaigns.adminUnpublish(id);
+  }
+
+  async listCampaignContents(id: string, query: AdminCampaignContentsQueryDto) {
+    await this.findCampaignOrFail(id);
+
+    const { page = 1, limit = 20, status, format, type } = query;
+
+    const where: Prisma.GeneratedContentWhereInput = { campaignId: id };
+    if (status) where.status = status;
+    if (format) where.format = format;
+    if (type) where.type = { contains: type, mode: 'insensitive' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.generatedContent.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          format: true,
+          status: true,
+          version: true,
+          isEdited: true,
+          error: true,
+          contentRunId: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      this.prisma.generatedContent.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item): AdminCampaignContentListItem => ({ ...item })),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  private async findCampaignOrFail(id: string) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+
+    if (!campaign) {
+      throw new NotFoundException(`Campaign with ID ${id} not found`);
+    }
+
+    return campaign;
   }
 }

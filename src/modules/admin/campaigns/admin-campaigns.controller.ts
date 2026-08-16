@@ -17,6 +17,7 @@ import { AdminGuard } from '../admin.guard';
 import { AdminCampaignsService } from './admin-campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
 import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
+import { AdminCampaignContentsQueryDto } from './dto/admin-campaign-contents-query.dto';
 
 @Controller('admin/campaigns')
 @UseGuards(AdminGuard)
@@ -63,5 +64,13 @@ export class AdminCampaignsController {
   @HttpCode(200)
   unpublish(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminCampaigns.unpublishCampaign(id);
+  }
+
+  @Get(':id/contents')
+  listContents(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: AdminCampaignContentsQueryDto,
+  ) {
+    return this.adminCampaigns.listCampaignContents(id, query);
   }
 }

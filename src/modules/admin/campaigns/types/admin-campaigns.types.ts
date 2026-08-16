@@ -1,4 +1,8 @@
-import type { CampaignStatus } from '@prisma/client';
+import type {
+  CampaignStatus,
+  ContentFormat,
+  GeneratedContentStatus,
+} from '@prisma/client';
 
 /** Owning project reference attached to admin campaign responses. */
 export interface AdminCampaignProjectRef {
@@ -60,4 +64,19 @@ export interface AdminCampaignDetail {
     owner: AdminCampaignOwner;
   };
   summary: AdminCampaignSummary;
+}
+
+/** One row of the admin campaign generated-content listing. */
+export interface AdminCampaignContentListItem {
+  id: string;
+  type: string;
+  title: string | null;
+  format: ContentFormat;
+  status: GeneratedContentStatus;
+  version: number;
+  isEdited: boolean;
+  error: string | null;
+  contentRunId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
