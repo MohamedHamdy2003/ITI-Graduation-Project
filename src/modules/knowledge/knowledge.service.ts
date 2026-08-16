@@ -260,15 +260,25 @@ export class KnowledgeService {
 
   async remove(userId: string, projectId: string, sourceId: string) {
     const source = await this.findOwned(userId, projectId, sourceId);
-    await this.prisma.knowledgeSource.delete({ where: { id: source.id } });
+    await this.removeSourceById(source.id);
+  }
+
+  /** Admin variant: delete a source regardless of project ownership. */
+  async adminRemove(sourceId: string) {
+    await this.removeSourceById(sourceId);
+  }
+
+  private async removeSourceById(sourceId: string) {
+    await this.findSourceByIdOrFail(sourceId);
+    await this.prisma.knowledgeSource.delete({ where: { id: sourceId } });
     // The system of record is PostgreSQL. A temporarily unavailable vector
     // service must never trap a user behind a resource they asked to delete.
     // Retrieval is source-id scoped, so an orphaned vector cannot be returned.
     try {
-      await this.mastra.deleteKnowledgeSource(source.id);
+      await this.mastra.deleteKnowledgeSource(sourceId);
     } catch (error) {
       this.logger.warn(
-        `Deleted knowledge source ${source.id} locally but could not remove its vector index: ${error instanceof Error ? error.message : String(error)}`,
+        `Deleted knowledge source ${sourceId} locally but could not remove its vector index: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }

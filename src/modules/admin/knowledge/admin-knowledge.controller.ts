@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -65,5 +66,10 @@ export class AdminKnowledgeController {
     @Body() dto: AdminUpdateKnowledgeSourceDto,
   ) {
     return this.adminKnowledge.updateSource(id, dto);
+  }
+
+  @Delete('sources/:id')
+  removeSource(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminKnowledge.deleteSource(id);
   }
 }

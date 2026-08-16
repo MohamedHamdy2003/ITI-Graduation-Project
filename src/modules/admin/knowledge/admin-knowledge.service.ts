@@ -284,4 +284,16 @@ export class AdminKnowledgeService {
   async updateSource(id: string, dto: AdminUpdateKnowledgeSourceDto) {
     return this.knowledge.adminUpdateSource(id, dto);
   }
+
+  async deleteSource(id: string) {
+    const source = await this.prisma.knowledgeSource.findUnique({
+      where: { id },
+      select: { id: true, name: true },
+    });
+    if (!source) {
+      throw new NotFoundException(`Knowledge source with ID ${id} not found`);
+    }
+    await this.knowledge.adminRemove(id);
+    return { id, name: source.name, deleted: true };
+  }
 }
