@@ -345,4 +345,18 @@ export class AdminSocialPublicationsService {
   async updatePublication(id: string, dto: AdminUpdateSocialPublicationDto) {
     return this.publications.adminUpdateCaption(id, dto.caption);
   }
+
+  /**
+   * Safe deletion: the domain model has no hard delete — DELETE on the
+   * user-facing API cancels the publication (QUEUED/SCHEDULED only), which
+   * keeps the queue job consistent and the external post from being orphaned.
+   */
+  async deletePublication(id: string) {
+    const publication = await this.publications.adminCancel(id);
+    return {
+      id: publication.id,
+      status: publication.status,
+      cancelled: true,
+    };
+  }
 }

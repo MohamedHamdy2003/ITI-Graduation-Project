@@ -232,6 +232,18 @@ export class SocialPublicationsService {
 
   async cancel(userId: string, id: string): Promise<SocialPublication> {
     const publication = await this.findOwnedOrFail(userId, id);
+    return this.cancelPublication(publication);
+  }
+
+  /** Admin variant: cancel a publication regardless of project ownership. */
+  async adminCancel(id: string): Promise<SocialPublication> {
+    const publication = await this.findPublicationOrFail(id);
+    return this.cancelPublication(publication);
+  }
+
+  private async cancelPublication(
+    publication: SocialPublication,
+  ): Promise<SocialPublication> {
     if (
       publication.status !== SocialPublicationStatus.QUEUED &&
       publication.status !== SocialPublicationStatus.SCHEDULED
@@ -241,7 +253,7 @@ export class SocialPublicationsService {
       );
     }
     return this.prisma.socialPublication.update({
-      where: { id },
+      where: { id: publication.id },
       data: {
         status: SocialPublicationStatus.CANCELLED,
         error: null,

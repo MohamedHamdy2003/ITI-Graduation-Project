@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -45,5 +46,10 @@ export class AdminSocialPublicationsController {
     @Body() dto: AdminUpdateSocialPublicationDto,
   ) {
     return this.adminSocialPublications.updatePublication(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminSocialPublications.deletePublication(id);
   }
 }
