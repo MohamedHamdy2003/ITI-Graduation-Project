@@ -56,4 +56,21 @@ export interface AdminWorkflowExecutionDetail extends AdminWorkflowExecutionList
   suspendPayload: unknown;
   usageCollectedAt: Date | null;
   updatedAt: Date;
+  /** Per-model usage entries in their persisted (Mastra) order. */
+  agents: AdminWorkflowAgentItem[];
+}
+
+/**
+ * Persisted per-model usage within one workflow execution. Agent step
+ * input/output is not persisted, so this is the closest representation of
+ * per-agent token usage and cost available from the database.
+ */
+export interface AdminWorkflowAgentItem {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number | null;
+  costUnit: string | null;
 }

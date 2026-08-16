@@ -33,4 +33,9 @@ export class AdminWorkflowsController {
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminWorkflows.getExecution(id);
   }
+
+  @Get('executions/:id/agents')
+  agents(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminWorkflows.getExecutionAgents(id);
+  }
 }

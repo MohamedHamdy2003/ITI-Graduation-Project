@@ -13,6 +13,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { WorkflowAccountingService } from '../../workflow-accounting/workflow-accounting.service';
 import { AdminWorkflowExecutionsQueryDto } from './dto/admin-workflow-executions-query.dto';
 import type {
+  AdminWorkflowAgentItem,
   AdminWorkflowCampaignRef,
   AdminWorkflowExecutionDetail,
   AdminWorkflowExecutionListItem,
@@ -243,7 +244,22 @@ export class AdminWorkflowsService {
       suspendPayload: parent?.suspendPayload ?? null,
       usageCollectedAt: refreshed.usageCollectedAt,
       updatedAt: refreshed.updatedAt,
+      agents: parseModelBreakdown(refreshed.modelBreakdown),
     };
+  }
+
+  async getExecutionAgents(id: string) {
+    const execution = await this.prisma.workflowExecution.findUnique({
+      where: { id },
+      select: { modelBreakdown: true },
+    });
+
+    if (!execution) {
+      throw new NotFoundException(`Workflow execution with ID ${id} not found`);
+    }
+
+    const agents = parseModelBreakdown(execution.modelBreakdown);
+    return { data: agents, meta: { total: agents.length } };
   }
 
   protected presentListItem(
@@ -325,4 +341,47 @@ export function modelBreakdownLength(
   breakdown: Prisma.JsonValue | null,
 ): number {
   return Array.isArray(breakdown) ? breakdown.length : 0;
+}
+
+/**
+ * Parses the persisted `modelBreakdown` JSON into typed per-model usage
+ * entries. Malformed or non-array values yield an empty list rather than a
+ * crash, and unpriced entries surface a null cost instead of a fabricated one.
+ */
+export function parseModelBreakdown(
+  breakdown: Prisma.JsonValue | null,
+): AdminWorkflowAgentItem[] {
+  if (!Array.isArray(breakdown)) return [];
+
+  return breakdown.flatMap((entry): AdminWorkflowAgentItem[] => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return [];
+    }
+    const item = entry as Record<string, unknown>;
+    const provider = item.provider;
+    const model = item.model;
+    if (typeof provider !== 'string' || typeof model !== 'string') {
+      return [];
+    }
+    const costUnit = typeof item.costUnit === 'string' ? item.costUnit : null;
+    const estimatedCost = item.estimatedCost;
+    return [
+      {
+        provider,
+        model,
+        inputTokens: numberOrZero(item.inputTokens),
+        outputTokens: numberOrZero(item.outputTokens),
+        totalTokens: numberOrZero(item.totalTokens),
+        estimatedCostUsd:
+          costUnit === 'USD' && typeof estimatedCost === 'number'
+            ? estimatedCost
+            : null,
+        costUnit,
+      },
+    ];
+  });
+}
+
+function numberOrZero(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
