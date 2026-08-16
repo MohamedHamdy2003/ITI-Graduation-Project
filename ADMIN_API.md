@@ -4,7 +4,8 @@ This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
 statistics, and profile updates), the dashboard overview statistics, project
 management, knowledge management, campaign management, workflow execution
-management & accounting, and social publications management.
+management & accounting, social publications management, and billing &
+subscriptions administration.
 
 ## Authentication
 
@@ -2165,3 +2166,500 @@ never hard-deleted.
 - Retrying a failed publication remains a user-facing action
   (`POST /publications/:id/retry`); it is deliberately not re-exposed as an
   admin-only operation because the domain flow is already owner-scoped.
+
+## Billing & subscriptions administration
+
+Admin endpoints to inspect subscriptions, plans, plan-change quotes, the
+Stripe webhook audit trail, and generation credit events. The module lives
+under `/api/admin/billing` and is **read-only**: billing mutations (checkout,
+plan changes, cancellation) are Stripe-driven and owner-scoped, so the admin
+layer never writes billing state or calls Stripe.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/billing/overview` | Aggregate billing statistics and revenue |
+| `GET` | `/api/admin/billing/subscriptions` | List subscriptions with filters, sorting, pagination |
+| `GET` | `/api/admin/billing/subscriptions/:id` | Subscription detail + user/plan + quote/event counts |
+| `GET` | `/api/admin/billing/plans` | List plans (active filter, sorting, pagination) |
+| `GET` | `/api/admin/billing/plans/:id` | Plan detail + subscriber count |
+| `GET` | `/api/admin/billing/quotes` | List plan-change quotes with filters, sorting, pagination |
+| `GET` | `/api/admin/billing/quotes/:id` | Quote detail + user + plan + subscription |
+| `GET` | `/api/admin/billing/events` | List Stripe webhook events (audit trail) |
+| `GET` | `/api/admin/billing/events/:id` | Event detail with sanitized raw payload |
+| `GET` | `/api/admin/billing/credit-events` | List generation credit events |
+| `GET` | `/api/admin/billing/credit-events/:id` | Credit event detail + user |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+### Response conventions
+
+Paginated list responses use the shared shape:
+
+```json
+{
+  "data": [ { "id": "3f0c...", "status": "ACTIVE" } ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+Only identifiers and display data are returned. Stripe API keys are never
+exposed, and the raw webhook payload on the event detail is recursively
+stripped of payment credentials (`client_secret`, `idempotency_key`,
+`api_key`, `secret`) before it is served.
+
+## Billing overview
+
+```http
+GET /api/admin/billing/overview
+```
+
+Aggregate statistics computed with Prisma `count`, `groupBy`, and `aggregate`
+queries.
+
+### Success response
+
+```json
+{
+  "totalPlans": 4,
+  "activePlans": 3,
+  "totalSubscriptions": 42,
+  "byStatus": [ { "status": "ACTIVE", "count": 30 } ],
+  "byPlan": [ { "planCode": "pro-monthly", "count": 20 } ],
+  "active": 30,
+  "trialing": 2,
+  "pastDue": 1,
+  "canceled": 4,
+  "pendingChangeCount": 3,
+  "totalRevenueCents": 54900,
+  "chargedPlanChanges": 12,
+  "totalCreditEvents": 180,
+  "refundedCreditEvents": 6
+}
+```
+
+`totalRevenueCents` is the sum of consumed plan-change quotes — the money that
+actually moved through the application (initial Stripe charges are settled by
+Stripe and not recorded as monetary rows, mirroring the dashboard overview).
+
+## List subscriptions
+
+```http
+GET /api/admin/billing/subscriptions
+```
+
+Every option is optional; an empty query returns the newest subscriptions
+first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `INCOMPLETE`, `INCOMPLETE_EXPIRED`, `TRIALING`, `ACTIVE`, `PAST_DUE`, `PAUSED`, `UNPAID`, or `CANCELLED` |
+| `planId` | `string` | – | UUID of the subscribed plan |
+| `userId` | `string` | – | UUID of the owning user |
+| `search` | `string` | – | Case-insensitive match on user name or email |
+| `from` | `string` | – | ISO date; subscriptions created on/after this date |
+| `to` | `string` | – | ISO date; subscriptions created on/before this date |
+| `sortBy` | `string` | `createdAt` | `status`, `planId`, `currentPeriodEnd`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "sub_01JABC123",
+      "userId": "usr_01JABC123",
+      "status": "ACTIVE",
+      "planId": "pl_01JABC123",
+      "billingInterval": "MONTHLY",
+      "currentPeriodStart": "2026-08-01T00:00:00.000Z",
+      "currentPeriodEnd": "2026-08-31T23:59:59.000Z",
+      "cancelAtPeriodEnd": false,
+      "canceledAt": null,
+      "pendingPlanId": null,
+      "pendingInterval": null,
+      "pendingEffectiveAt": null,
+      "createdAt": "2026-08-01T00:00:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z",
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+      "plan": { "id": "pl_01JABC123", "code": "pro-monthly", "name": "Pro Monthly" },
+      "pendingPlan": null
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, `status`, `planId`, `userId`, `sortBy`, `sortOrder`, or `from` later than `to` |
+
+## Get one subscription
+
+```http
+GET /api/admin/billing/subscriptions/:id
+```
+
+Returns the subscription with its user, plan, pending plan, Stripe
+identifiers, and aggregate quote/event counts.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The subscription's UUID |
+
+### Success response
+
+The list shape plus:
+
+```json
+{
+  "stripeCustomerId": "cus_...",
+  "stripeSubscriptionId": "sub_...",
+  "stripePriceId": "price_...",
+  "checkoutSessionId": "cs_...",
+  "stripeScheduleId": null,
+  "quoteCount": 2,
+  "eventCount": 14
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Subscription with ID <id> not found` |
+
+## List plans
+
+```http
+GET /api/admin/billing/plans
+```
+
+Plans are a small static set; pagination is still applied for consistency.
+Empty query returns plans in `sortOrder` ascending.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `active` | `string` | – | `true` or `false` |
+| `sortBy` | `string` | `sortOrder` | `sortOrder`, `name`, `priceMonthlyCents`, `generationCredits`, `createdAt` |
+| `sortOrder` | `string` | `ASC` | `ASC` or `DESC` |
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "pl_01JABC123",
+      "code": "pro-monthly",
+      "name": "Pro Monthly",
+      "description": null,
+      "sortOrder": 10,
+      "active": true,
+      "stripeProductId": "prod_...",
+      "priceMonthlyCents": 2900,
+      "priceYearlyCents": 29000,
+      "generationCredits": 50,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "subscriberCount": 20
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 4, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, `active`, `sortBy`, or `sortOrder` |
+
+## Get one plan
+
+```http
+GET /api/admin/billing/plans/:id
+```
+
+Returns the plan with its subscriber count.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The plan's UUID |
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Plan with ID <id> not found` |
+
+## List plan change quotes
+
+```http
+GET /api/admin/billing/quotes
+```
+
+Plan-change quotes are the durable record of every priced plan switch —
+`consumedAt` marks the quote that was actually charged.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `userId` | `string` | – | UUID of the user the quote was priced for |
+| `planId` | `string` | – | UUID of the target plan |
+| `kind` | `string` | – | `UPGRADE` or `DOWNGRADE` |
+| `consumed` | `string` | – | `true` or `false` |
+| `from` | `string` | – | ISO date; quotes created on/after this date |
+| `to` | `string` | – | ISO date; quotes created on/before this date |
+| `sortBy` | `string` | `createdAt` | `kind`, `amountDueCents`, `effectiveAt`, `expiresAt`, `consumedAt`, `createdAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "q_01JABC123",
+      "subscriptionId": "sub_01JABC123",
+      "userId": "usr_01JABC123",
+      "kind": "UPGRADE",
+      "planId": "pl_01JABC123",
+      "interval": "MONTHLY",
+      "amountDueCents": 1200,
+      "currency": "usd",
+      "unusedCreditCents": 800,
+      "newPlanChargeCents": 2000,
+      "effectiveAt": null,
+      "expiresAt": "2026-08-10T12:45:00.000Z",
+      "consumedAt": "2026-08-10T12:31:00.000Z",
+      "createdAt": "2026-08-10T12:30:00.000Z",
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+      "plan": { "id": "pl_01JABC123", "code": "pro-monthly", "name": "Pro Monthly" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid query parameters, or `from` later than `to` |
+
+## Get one plan change quote
+
+```http
+GET /api/admin/billing/quotes/:id
+```
+
+Returns the quote with its user, target plan, and the subscription it was
+created against.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The quote's UUID |
+
+### Success response
+
+The list shape plus `fromPriceId`, `targetPriceId`, the credit projection
+(`creditsLimit`, `creditsUsed`, `creditsNewLimit`), and `subscription`.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Plan change quote with ID <id> not found` |
+
+## List subscription events
+
+```http
+GET /api/admin/billing/events
+```
+
+The Stripe webhook audit trail. Each row is one processed webhook event.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `type` | `string` | – | Case-insensitive partial match on the Stripe event type |
+| `subscriptionId` | `string` | – | UUID of the affected subscription |
+| `from` | `string` | – | ISO date; events processed on/after this date |
+| `to` | `string` | – | ISO date; events processed on/before this date |
+| `sortBy` | `string` | `processedAt` | `type`, `processedAt`, `createdAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `processedAt DESC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "e_01JABC123",
+      "stripeEventId": "evt_...",
+      "type": "checkout.session.completed",
+      "subscriptionId": "sub_01JABC123",
+      "processedAt": "2026-08-10T12:31:00.000Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid query parameters, or `from` later than `to` |
+
+## Get one subscription event
+
+```http
+GET /api/admin/billing/events/:id
+```
+
+Returns the event with its raw stored Stripe payload, **sanitized**: the
+payload is recursively stripped of payment credentials (`client_secret`,
+`idempotency_key`, `api_key`, `secret`) before being served.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The event's UUID |
+
+### Success response
+
+The list shape plus `payload` and `subscription` (`{ id, status, plan }`).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Subscription event with ID <id> not found` |
+
+## List generation credit events
+
+```http
+GET /api/admin/billing/credit-events
+```
+
+One immutable row per generation request (with its idempotent reference), plus
+`refundedAt` for runs that failed or were cancelled before producing output.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `userId` | `string` | – | UUID of the owning user |
+| `kind` | `string` | – | `STRATEGY`, `STRATEGY_SECTION_REVISION`, `CONTENT_WORKFLOW`, or `CONTENT_ITEM` |
+| `refunded` | `string` | – | `true` or `false` |
+| `from` | `string` | – | ISO date; events created on/after this date |
+| `to` | `string` | – | ISO date; events created on/before this date |
+| `sortBy` | `string` | `createdAt` | `kind`, `amount`, `periodStart`, `createdAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "ce_01JABC123",
+      "userId": "usr_01JABC123",
+      "referenceId": "strategy:0f4c...",
+      "kind": "STRATEGY",
+      "amount": 1,
+      "periodStart": "2026-08-01T00:00:00.000Z",
+      "refundedAt": null,
+      "createdAt": "2026-08-10T12:00:00.000Z",
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid query parameters, or `from` later than `to` |
+
+## Get one generation credit event
+
+```http
+GET /api/admin/billing/credit-events/:id
+```
+
+Returns the event with its user.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The credit event's UUID |
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Generation credit event with ID <id> not found` |
+
+## Notes
+
+- This module is **read-only by design**. Checkout, plan changes, and
+  cancellation are Stripe-driven and owner-scoped; applying them directly as an
+  admin would bypass Stripe's authoritative state and risk double-billing.
+- Stripe API keys, customer payment credentials, and the account's
+  `accessTokenCiphertext`-style secrets are never returned.
+- The existing untyped `/api/admin/plans`, `/api/admin/subscriptions`,
+  `/api/admin/dashboard/revenue*`, and `/api/admin/credit-events` handlers in
+  the base admin controller remain for backwards compatibility; this module's
+  typed `/api/admin/billing/*` endpoints are the recommended replacement.
