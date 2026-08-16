@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   WorkflowAccountingStatus,
   type Prisma,
@@ -55,9 +55,67 @@ export class AdminWorkflowsService {
   ) {}
 
   async listExecutions(query: AdminWorkflowExecutionsQueryDto) {
-    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      kind,
+      status,
+      accountingStatus,
+      userId,
+      projectId,
+      campaignId,
+      from,
+      to,
+      search,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
 
     const where: Prisma.WorkflowExecutionWhereInput = {};
+    if (kind) where.kind = kind;
+    if (status) where.status = status;
+    if (accountingStatus) where.accountingStatus = accountingStatus;
+    const relationFilters: Prisma.WorkflowExecutionWhereInput[] = [];
+    if (campaignId) {
+      relationFilters.push({
+        OR: [{ strategy: { campaignId } }, { contentRun: { campaignId } }],
+      });
+    }
+    if (projectId) {
+      relationFilters.push({
+        OR: [
+          { strategy: { campaign: { projectId } } },
+          { contentRun: { campaign: { projectId } } },
+        ],
+      });
+    }
+    if (userId) {
+      relationFilters.push({
+        OR: [
+          { strategy: { campaign: { project: { userId } } } },
+          { contentRun: { campaign: { project: { userId } } } },
+        ],
+      });
+    }
+    if (relationFilters.length > 0) where.AND = relationFilters;
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.mastraRunId = {
+        contains: normalizedSearch,
+        mode: 'insensitive',
+      };
+    }
 
     const orderBy: Prisma.WorkflowExecutionOrderByWithRelationInput = sortBy
       ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }

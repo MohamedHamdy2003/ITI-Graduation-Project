@@ -1,5 +1,21 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import {
+  WorkflowAccountingStatus,
+  WorkflowExecutionKind,
+  WorkflowRunStatus,
+} from '@prisma/client';
 
 export const ADMIN_WORKFLOW_EXECUTION_SORT_FIELDS = [
   'kind',
@@ -44,4 +60,41 @@ export class AdminWorkflowExecutionsQueryDto {
   @IsOptional()
   @IsIn(ADMIN_WORKFLOW_EXECUTION_SORT_DIRECTIONS)
   sortOrder?: AdminWorkflowExecutionSortDirection;
+
+  @IsOptional()
+  @IsEnum(WorkflowExecutionKind)
+  kind?: WorkflowExecutionKind;
+
+  @IsOptional()
+  @IsEnum(WorkflowRunStatus)
+  status?: WorkflowRunStatus;
+
+  @IsOptional()
+  @IsEnum(WorkflowAccountingStatus)
+  accountingStatus?: WorkflowAccountingStatus;
+
+  @IsOptional()
+  @IsUUID()
+  userId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  campaignId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
 }
