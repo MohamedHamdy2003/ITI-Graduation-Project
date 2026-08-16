@@ -5,10 +5,8 @@ import {
   Body,
   Patch,
   Delete,
-  Post,
-  ParseEnumPipe,
-  UseGuards,
   UsePipes,
+  UseGuards,
   Query,
   ValidationPipe,
 } from '@nestjs/common';
@@ -201,29 +199,5 @@ export class AdminController {
   async getAdminWorkflowExecutionById(@Param('id') id: string, @Query() query: any, @CurrentUser() currentUser: {}) {
     const sanitize = query.sanitize !== 'false';
     return this.adminService.getAdminWorkflowExecutionById(id, sanitize);
-  }
-
-  // ===== Step 3: Email Management =====
-
-  @Get('emails')
-  async getAdminEmails(@Query() query: any, @CurrentUser() currentUser: {}) {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminEmails(page, limit, query.status, query.userId, query.startDate, query.endDate);
-  }
-
-  @Get('emails/:id')
-  async getAdminEmailById(@Param('id') id: string, @Query() query: any, @CurrentUser() currentUser: {}) {
-    return this.adminService.getAdminEmailById(id);
-  }
-
-  @Post('emails/:id/cancel')
-  async cancelAdminEmail(@Param('id') id: string, @Query() query: any, @CurrentUser() currentUser: {}) {
-    return this.adminService.cancelAdminEmail(id, query.force);
-  }
-
-  @Post('emails/:id/retry')
-  async retryAdminEmail(@Param('id') id: string, @Query() query: any, @CurrentUser() currentUser: {}) {
-    return this.adminService.retryAdminEmail(id);
   }
 }
