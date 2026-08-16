@@ -2,6 +2,8 @@ import type {
   CampaignStatus,
   ContentFormat,
   GeneratedContentStatus,
+  SocialPlatform,
+  SocialPublicationStatus,
 } from '@prisma/client';
 
 /** Owning project reference attached to admin campaign responses. */
@@ -77,6 +79,22 @@ export interface AdminCampaignContentListItem {
   isEdited: boolean;
   error: string | null;
   contentRunId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One row of the admin campaign social-publication listing. */
+export interface AdminCampaignPublicationListItem {
+  id: string;
+  status: SocialPublicationStatus;
+  platform: SocialPlatform;
+  accountName: string;
+  caption: string;
+  scheduledFor: Date;
+  publishedAt: Date | null;
+  externalPostId: string | null;
+  error: string | null;
+  revision: number;
   createdAt: Date;
   updatedAt: Date;
 }

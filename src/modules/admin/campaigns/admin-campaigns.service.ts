@@ -10,10 +10,12 @@ import { CampaignsService } from '../../campaigns/campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
 import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
 import { AdminCampaignContentsQueryDto } from './dto/admin-campaign-contents-query.dto';
+import { AdminCampaignPublicationsQueryDto } from './dto/admin-campaign-publications-query.dto';
 import type {
   AdminCampaignContentListItem,
   AdminCampaignDetail,
   AdminCampaignListItem,
+  AdminCampaignPublicationListItem,
 } from './types/admin-campaigns.types';
 
 @Injectable()
@@ -225,6 +227,52 @@ export class AdminCampaignsService {
 
     return {
       data: items.map((item): AdminCampaignContentListItem => ({ ...item })),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async listCampaignPublications(
+    id: string,
+    query: AdminCampaignPublicationsQueryDto,
+  ) {
+    await this.findCampaignOrFail(id);
+
+    const { page = 1, limit = 20, status, platform } = query;
+
+    const where: Prisma.SocialPublicationWhereInput = {
+      content: { campaignId: id },
+    };
+    if (status) where.status = status;
+    if (platform) where.platform = platform;
+
+    const [items, total] = await Promise.all([
+      this.prisma.socialPublication.findMany({
+        where,
+        orderBy: { scheduledFor: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          status: true,
+          platform: true,
+          accountName: true,
+          caption: true,
+          scheduledFor: true,
+          publishedAt: true,
+          externalPostId: true,
+          error: true,
+          revision: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      this.prisma.socialPublication.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item): AdminCampaignPublicationListItem => ({
+        ...item,
+      })),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }

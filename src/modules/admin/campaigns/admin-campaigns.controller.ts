@@ -18,6 +18,7 @@ import { AdminCampaignsService } from './admin-campaigns.service';
 import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
 import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
 import { AdminCampaignContentsQueryDto } from './dto/admin-campaign-contents-query.dto';
+import { AdminCampaignPublicationsQueryDto } from './dto/admin-campaign-publications-query.dto';
 
 @Controller('admin/campaigns')
 @UseGuards(AdminGuard)
@@ -72,5 +73,13 @@ export class AdminCampaignsController {
     @Query() query: AdminCampaignContentsQueryDto,
   ) {
     return this.adminCampaigns.listCampaignContents(id, query);
+  }
+
+  @Get(':id/publications')
+  listPublications(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: AdminCampaignPublicationsQueryDto,
+  ) {
+    return this.adminCampaigns.listCampaignPublications(id, query);
   }
 }
