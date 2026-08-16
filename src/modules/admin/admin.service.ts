@@ -246,7 +246,11 @@ export class AdminService {
     if (userId) where.userId = userId;
     const items = await this.prisma.socialConnection.findMany({ where, skip: (page - 1) * limit, take: limit });
     const total = await this.prisma.socialConnection.count({ where });
-    return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+    const maskedItems = items.map((connection: any) => ({
+      ...connection,
+      accessTokenCiphertext: '******** masked ********',
+    }));
+    return { items: maskedItems, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
   async getAdminSocialConnectionById(id: string) {
@@ -263,7 +267,11 @@ export class AdminService {
     if (userId) where.userId = userId;
     const items = await this.prisma.socialAccount.findMany({ where, skip: (page - 1) * limit, take: limit });
     const total = await this.prisma.socialAccount.count({ where });
-    return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+    const maskedItems = items.map((account: any) => ({
+      ...account,
+      accessTokenCiphertext: '******** masked ********',
+    }));
+    return { items: maskedItems, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
   async getAdminSocialAccountById(id: string) {

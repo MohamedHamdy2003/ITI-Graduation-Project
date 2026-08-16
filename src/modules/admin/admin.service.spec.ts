@@ -19,7 +19,8 @@ type UserMock = {
 type PrismaMock = {
   user: UserMock;
   project: { count: jest.Mock };
-  socialConnection: { count: jest.Mock };
+  socialConnection: { findMany: jest.Mock; count: jest.Mock };
+  socialAccount: { findMany: jest.Mock; count: jest.Mock };
   subscription: { count: jest.Mock };
   generationCreditEvent: { count: jest.Mock };
 };
@@ -44,7 +45,8 @@ describe('AdminService user management', () => {
               delete: jest.fn(),
             },
             project: { count: jest.fn() },
-            socialConnection: { count: jest.fn() },
+            socialConnection: { findMany: jest.fn(), count: jest.fn() },
+            socialAccount: { findMany: jest.fn(), count: jest.fn() },
             subscription: { count: jest.fn() },
             generationCreditEvent: { count: jest.fn() },
           },
@@ -284,6 +286,38 @@ describe('AdminService user management', () => {
       expect(result).toEqual(
         expect.objectContaining({ id: '1', deleted: true }),
       );
+    });
+  });
+
+  describe('getAdminSocialConnections', () => {
+    it('masks the encrypted access token in the list response', async () => {
+      prisma.socialConnection.findMany.mockResolvedValue([
+        { id: '1', provider: 'META', accessTokenCiphertext: 'secret' },
+      ]);
+      prisma.socialConnection.count.mockResolvedValue(1);
+
+      const result = await service.getAdminSocialConnections(1, 20);
+
+      expect(result.items[0].accessTokenCiphertext).toBe(
+        '******** masked ********',
+      );
+      expect(result.items[0].accessTokenCiphertext).not.toBe('secret');
+    });
+  });
+
+  describe('getAdminSocialAccounts', () => {
+    it('masks the encrypted access token in the list response', async () => {
+      prisma.socialAccount.findMany.mockResolvedValue([
+        { id: '1', platform: 'FACEBOOK', accessTokenCiphertext: 'secret' },
+      ]);
+      prisma.socialAccount.count.mockResolvedValue(1);
+
+      const result = await service.getAdminSocialAccounts(1, 20);
+
+      expect(result.items[0].accessTokenCiphertext).toBe(
+        '******** masked ********',
+      );
+      expect(result.items[0].accessTokenCiphertext).not.toBe('secret');
     });
   });
 });
