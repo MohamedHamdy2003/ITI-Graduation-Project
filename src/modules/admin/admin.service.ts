@@ -137,36 +137,6 @@ export class AdminService {
     };
   }
 
-  async getAdminProjects(page: number, limit: number, search?: string, status?: string) {
-    const where: any = {};
-    if (search) where.name = { contains: search, mode: 'insensitive' };
-    if (status) where.status = status;
-    const items = await this.prisma.project.findMany({ where, skip: (page - 1) * limit, take: limit });
-    const total = await this.prisma.project.count({ where });
-    return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
-  }
-
-  async getAdminProjectById(id: string) {
-    const project = await this.prisma.project.findUnique({ where: { id } });
-    if (!project) throw new NotFoundException(`Project with ID ${id} not found`);
-    return project;
-  }
-
-  async updateAdminProjectStatus(id: string, status: 'ACTIVE' | 'ARCHIVED') {
-    const project = await this.prisma.project.findUnique({ where: { id } });
-    if (!project) throw new NotFoundException(`Project with ID ${id} not found`);
-    return this.prisma.project.update({ where: { id }, data: { status } });
-  }
-
-  async deleteAdminProject(id: string) {
-    const project = await this.prisma.project.findUnique({ where: { id } });
-    if (!project) throw new NotFoundException(`Project with ID ${id} not found`);
-    const hasCampaigns = await this.prisma.campaign.count({ where: { projectId: id } });
-    if (hasCampaigns > 0) return this.updateAdminProjectStatus(id, 'ARCHIVED');
-    await this.prisma.project.delete({ where: { id } });
-    return { deleted: true };
-  }
-
   async getAdminCampaigns(page: number, limit: number, search?: string, status?: string, projectId?: string) {
     const where: any = {};
     if (projectId) where.projectId = projectId;
