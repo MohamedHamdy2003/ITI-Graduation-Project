@@ -2,7 +2,8 @@
 
 This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
-statistics, and profile updates) and the dashboard overview statistics.
+statistics, and profile updates), the dashboard overview statistics, and
+project management.
 
 ## Authentication
 
@@ -462,3 +463,234 @@ The effective window is echoed in the response as `range`.
   consumed plan-change quotes are summed.
 - Every figure is computed with Prisma `count` / `groupBy` / `aggregate`
   queries (no full-table loads) and independent queries run in parallel.
+
+# Project Management API
+
+## Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/projects` | List projects with search, filter, sorting, pagination |
+| `GET` | `/api/admin/projects/:id` | Get one project with owner and relation summaries |
+| `PATCH` | `/api/admin/projects/:id` | Update a project's editable fields / status |
+| `DELETE` | `/api/admin/projects/:id` | Delete a project (only when it has no dependent records) |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+## List projects
+
+```http
+GET /api/admin/projects
+```
+
+Returns a paginated list of projects. Every option is optional; an empty query
+returns the newest projects first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `search` | `string` | – | Case-insensitive match on project name **or** owner name/email |
+| `status` | `string` | – | `ACTIVE` or `ARCHIVED` |
+| `ownerId` | `string` | – | UUID of the owning user |
+| `sortBy` | `string` | `createdAt` | `name`, `createdAt`, or `updatedAt` |
+| `sortOrder` | `string` | `DESC` | `ASC` or `DESC` |
+
+Search and filtering are applied at the database level. Pagination uses
+`LIMIT`/`OFFSET`; only the requested page is loaded.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "3f0c...",
+      "name": "Acme launch",
+      "description": null,
+      "status": "ACTIVE",
+      "archivedAt": null,
+      "createdAt": "2026-08-01T09:00:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z",
+      "owner": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+      "campaignCount": 4,
+      "knowledgeSourceCount": 2
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+The `owner` object is the owning user (id, name, email). `campaignCount` and
+`knowledgeSourceCount` are aggregate counts over the project's relations.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid `page`, `limit`, `status`, `ownerId`, `sortBy`, or `sortOrder` |
+
+## Get one project
+
+```http
+GET /api/admin/projects/:id
+```
+
+Returns the project together with its owner, brand profile, and aggregate
+counts for the relations hanging off it. The summaries are computed with
+separate `count` queries (no relation payloads are loaded), so large projects
+never produce huge nested responses.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The project's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "name": "Acme launch",
+  "description": "Q3 go-to-market",
+  "status": "ACTIVE",
+  "archivedAt": null,
+  "brandProfile": { "voice": "Confident and concise", "preferredTerms": ["acme"] },
+  "createdAt": "2026-08-01T09:00:00.000Z",
+  "updatedAt": "2026-08-10T12:30:00.000Z",
+  "owner": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+  "summary": {
+    "campaigns": 4,
+    "knowledgeSources": 2,
+    "strategies": 3,
+    "contents": 18,
+    "workflowExecutions": 12
+  }
+}
+```
+
+`brandProfile` is `null` when the project has no brand profile. The `summary`
+counts are:
+
+| Field | Meaning |
+| --- | --- |
+| `campaigns` | Campaigns owned by the project |
+| `knowledgeSources` | Knowledge sources attached to the project |
+| `strategies` | Marketing strategies under the project's campaigns |
+| `contents` | Generated content under the project's campaigns |
+| `workflowExecutions` | Workflow executions (strategy or content runs) under the project's campaigns |
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Project with ID <id> not found` |
+
+## Update a project
+
+```http
+PATCH /api/admin/projects/:id
+```
+
+Updates the editable fields. Only the fields provided are changed; timestamps,
+ownership, and system-managed fields are never writable. The `name`,
+`description`, and `brandProfile` rules are identical to the user-facing
+project update endpoint.
+
+### Request body
+
+```json
+{
+  "name": "Acme launch revamped",
+  "description": "Updated Q3 go-to-market",
+  "brandProfile": { "voice": "Bold", "preferredTerms": ["acme"], "prohibitedTerms": [], "writingRules": [] },
+  "status": "ARCHIVED"
+}
+```
+
+| Field | Type | Required | Rules |
+| --- | --- | --- | --- |
+| `name` | `string` | No | Between 1 and 120 characters |
+| `description` | `string` | No | Max 2000 characters |
+| `brandProfile` | `object` | No | Validated with the shared `BrandProfileDto` rules |
+| `status` | `string` | No | `ACTIVE` or `ARCHIVED` |
+
+Changing `status` follows the existing archive/unarchive lifecycle:
+`ARCHIVED` sets `archivedAt`, `ACTIVE` clears it. Setting the status the
+project already has returns `409`.
+
+### Success response
+
+The updated [project](#get-one-project) core fields (without owner/summary).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid or unexpected body fields |
+| `404` | `Project with ID <id> not found` |
+| `409` | `Project is already active/archived` |
+
+## Delete a project
+
+```http
+DELETE /api/admin/projects/:id
+```
+
+Deleting a project cascades in the schema through campaigns, generated
+content, strategies, workflow executions, knowledge sources, and social
+publications. To avoid silently destroying historical data, deletion is only
+allowed when the project has **no** campaigns and **no** knowledge sources.
+Otherwise the request fails with `409` and tells the admin to archive the
+project instead.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The project's UUID |
+
+### Success response
+
+```json
+{
+  "id": "3f0c...",
+  "name": "Empty scratch project",
+  "deleted": true
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Project with ID <id> not found` |
+| `409` | The project still contains campaigns or knowledge sources |
+
+Example `409` response:
+
+```json
+{
+  "statusCode": 409,
+  "message": "Cannot delete project \"Acme launch\": it still contains 4 campaign(s) and 2 knowledge source(s). Archive the project instead of deleting it.",
+  "error": "Conflict"
+}
+```
+
+## Notes
+
+- There is no admin `create project` endpoint: projects are created by their
+  owner through the user-facing flow, which also provisions the initial
+  campaign.
+- The previous untyped `GET/PATCH/DELETE /api/admin/projects*` handlers were
+  replaced by this module; the old `DELETE` behavior of silently archiving a
+  project when it had campaigns was removed in favor of an explicit `409`.
