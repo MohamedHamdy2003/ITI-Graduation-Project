@@ -4,6 +4,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { KnowledgeModule } from '../knowledge/knowledge.module';
 import { CampaignsModule } from '../campaigns/campaigns.module';
+import { WorkflowAccountingModule } from '../workflow-accounting/workflow-accounting.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { AdminGuard } from './admin.guard';
@@ -15,16 +16,25 @@ import { AdminKnowledgeController } from './knowledge/admin-knowledge.controller
 import { AdminKnowledgeService } from './knowledge/admin-knowledge.service';
 import { AdminCampaignsController } from './campaigns/admin-campaigns.controller';
 import { AdminCampaignsService } from './campaigns/admin-campaigns.service';
+import { AdminWorkflowsController } from './workflows/admin-workflows.controller';
+import { AdminWorkflowsService } from './workflows/admin-workflows.service';
 import { AuthService } from '../auth/auth.service';
 
 @Module({
-  imports: [PrismaModule, AuthModule, KnowledgeModule, CampaignsModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    KnowledgeModule,
+    CampaignsModule,
+    WorkflowAccountingModule,
+  ],
   controllers: [
     AdminController,
     AdminDashboardController,
     AdminProjectsController,
     AdminKnowledgeController,
     AdminCampaignsController,
+    AdminWorkflowsController,
   ],
   providers: [
     AdminService,
@@ -32,6 +42,7 @@ import { AuthService } from '../auth/auth.service';
     AdminProjectsService,
     AdminKnowledgeService,
     AdminCampaignsService,
+    AdminWorkflowsService,
     {
       provide: AdminGuard,
       useFactory: (authService: AuthService) => new AdminGuard(authService),
@@ -44,6 +55,7 @@ import { AuthService } from '../auth/auth.service';
     AdminProjectsService,
     AdminKnowledgeService,
     AdminCampaignsService,
+    AdminWorkflowsService,
     AdminGuard,
   ],
 })
