@@ -9,6 +9,7 @@ import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { AdminSubscriptionsQueryDto } from './dto/admin-subscriptions-query.dto';
 
 @Injectable()
 export class AdminService {
@@ -298,6 +299,113 @@ export class AdminService {
     const plan = await this.prisma.plan.findUnique({ where: { id } });
     if (!plan) throw new NotFoundException(`Plan with ID ${id} not found`);
     return plan;
+  }
+
+  async getAdminSubscriptions(query: AdminSubscriptionsQueryDto) {
+    const { page = 1, limit = 20, status, search, sortBy, sortOrder } = query;
+
+    const where: Prisma.SubscriptionWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.user = {
+        OR: [
+          { name: { contains: normalizedSearch, mode: 'insensitive' } },
+          { email: { contains: normalizedSearch, mode: 'insensitive' } },
+        ],
+      };
+    }
+    if (status) where.status = status;
+
+    let orderBy: Prisma.SubscriptionOrderByWithRelationInput = {
+      createdAt: 'desc',
+    };
+    if (sortBy) {
+      orderBy = { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' };
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.subscription.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          planId: true,
+          billingInterval: true,
+          currentPeriodStart: true,
+          currentPeriodEnd: true,
+          cancelAtPeriodEnd: true,
+          canceledAt: true,
+          pendingPlanId: true,
+          pendingInterval: true,
+          pendingEffectiveAt: true,
+          createdAt: true,
+          updatedAt: true,
+          user: {
+            select: { id: true, name: true, email: true },
+          },
+          plan: {
+            select: { id: true, code: true, name: true },
+          },
+          pendingPlan: {
+            select: { id: true, code: true, name: true },
+          },
+        },
+      }),
+      this.prisma.subscription.count({ where }),
+    ]);
+
+    return {
+      data: items,
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getAdminSubscriptionById(id: string) {
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        status: true,
+        planId: true,
+        billingInterval: true,
+        stripeCustomerId: true,
+        stripeSubscriptionId: true,
+        currentPeriodStart: true,
+        currentPeriodEnd: true,
+        cancelAtPeriodEnd: true,
+        canceledAt: true,
+        pendingPlanId: true,
+        pendingInterval: true,
+        pendingEffectiveAt: true,
+        createdAt: true,
+        updatedAt: true,
+        user: {
+          select: { id: true, name: true, email: true },
+        },
+        plan: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            priceMonthlyCents: true,
+            priceYearlyCents: true,
+            generationCredits: true,
+          },
+        },
+        pendingPlan: {
+          select: { id: true, code: true, name: true },
+        },
+      },
+    });
+    if (!subscription) {
+      throw new NotFoundException(`Subscription with ID ${id} not found`);
+    }
+    return subscription;
   }
 
   // ===== Step 3: Revenue Analytics =====

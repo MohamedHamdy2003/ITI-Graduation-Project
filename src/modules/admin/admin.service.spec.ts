@@ -21,7 +21,11 @@ type PrismaMock = {
   project: { count: jest.Mock };
   socialConnection: { findMany: jest.Mock; count: jest.Mock };
   socialAccount: { findMany: jest.Mock; count: jest.Mock };
-  subscription: { count: jest.Mock };
+  subscription: {
+    findMany: jest.Mock;
+    count: jest.Mock;
+    findUnique: jest.Mock;
+  };
   generationCreditEvent: { count: jest.Mock };
 };
 
@@ -47,7 +51,11 @@ describe('AdminService user management', () => {
             project: { count: jest.fn() },
             socialConnection: { findMany: jest.fn(), count: jest.fn() },
             socialAccount: { findMany: jest.fn(), count: jest.fn() },
-            subscription: { count: jest.fn() },
+            subscription: {
+              findMany: jest.fn(),
+              count: jest.fn(),
+              findUnique: jest.fn(),
+            },
             generationCreditEvent: { count: jest.fn() },
           },
         },
@@ -318,6 +326,88 @@ describe('AdminService user management', () => {
         '******** masked ********',
       );
       expect(result.items[0].accessTokenCiphertext).not.toBe('secret');
+    });
+  });
+
+  describe('getAdminSubscriptions', () => {
+    it('returns paginated subscriptions with metadata', async () => {
+      const subs = [{ id: '1', userId: 'u1' }];
+      prisma.subscription.findMany.mockResolvedValue(subs);
+      prisma.subscription.count.mockResolvedValue(5);
+
+      const result = await service.getAdminSubscriptions({
+        page: 1,
+        limit: 20,
+      });
+
+      expect(prisma.subscription.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {},
+          orderBy: { createdAt: 'desc' },
+          skip: 0,
+          take: 20,
+        }),
+      );
+      expect(result).toEqual({
+        data: subs,
+        meta: { page: 1, limit: 20, total: 5, totalPages: 1 },
+      });
+    });
+
+    it('searches subscriptions by user name or email', async () => {
+      prisma.subscription.findMany.mockResolvedValue([]);
+      prisma.subscription.count.mockResolvedValue(0);
+
+      await service.getAdminSubscriptions({
+        page: 1,
+        limit: 20,
+        search: 'Ali',
+      });
+
+      expect(prisma.subscription.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            user: {
+              OR: [
+                { name: { contains: 'Ali', mode: 'insensitive' } },
+                { email: { contains: 'Ali', mode: 'insensitive' } },
+              ],
+            },
+          },
+        }),
+      );
+    });
+
+    it('filters by subscription status', async () => {
+      prisma.subscription.findMany.mockResolvedValue([]);
+      prisma.subscription.count.mockResolvedValue(0);
+
+      await service.getAdminSubscriptions({
+        page: 1,
+        limit: 20,
+        status: 'ACTIVE',
+      });
+
+      expect(prisma.subscription.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { status: 'ACTIVE' } }),
+      );
+    });
+  });
+
+  describe('getAdminSubscriptionById', () => {
+    it('throws NotFoundException when the subscription does not exist', async () => {
+      prisma.subscription.findUnique.mockResolvedValue(null);
+
+      await expect(service.getAdminSubscriptionById('missing')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('returns the subscription with user and plan details', async () => {
+      const sub = { id: '1', userId: 'u1', plan: { code: 'pro' } };
+      prisma.subscription.findUnique.mockResolvedValue(sub);
+
+      await expect(service.getAdminSubscriptionById('1')).resolves.toEqual(sub);
     });
   });
 });

@@ -17,6 +17,7 @@ import { AdminGuard } from './admin.guard';
 import { AdminUsersQueryDto } from './dto/admin-users-query.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangeUserRoleDto } from './dto/change-user-role.dto';
+import { AdminSubscriptionsQueryDto } from './dto/admin-subscriptions-query.dto';
 
 @Controller('admin')
 @UseGuards(AdminGuard)
@@ -146,6 +147,17 @@ export class AdminController {
   }
 
   @Get('plans/:id') async getAdminPlanById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminPlanById(id); }
+
+  // Subscription Management (read-only)
+  @Get('subscriptions')
+  async getAdminSubscriptions(@Query() query: AdminSubscriptionsQueryDto) {
+    return this.adminService.getAdminSubscriptions(query);
+  }
+
+  @Get('subscriptions/:id')
+  async getAdminSubscriptionById(@Param('id') id: string) {
+    return this.adminService.getAdminSubscriptionById(id);
+  }
 
   // ===== Step 3: Revenue Analytics =====
 
