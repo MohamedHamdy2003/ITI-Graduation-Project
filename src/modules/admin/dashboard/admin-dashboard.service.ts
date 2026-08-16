@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
-import { DashboardOverview } from './types/dashboard.types';
+import {
+  DashboardOverview,
+  UserStats,
+} from './types/dashboard.types';
 
 /** Default window (days) used for windowed metrics when no range is given. */
 const DEFAULT_WINDOW_DAYS = 30;
@@ -55,6 +58,37 @@ export class AdminDashboardService {
 
     return {
       range: { from: from.toISOString(), to: to.toISOString() },
+      users: await this.getUserStats(from, to),
+    };
+  }
+
+  /**
+   * User statistics. `new` counts registrations inside the window; every other
+   * metric is an all-time count. The schema has no activity/last-seen column,
+   * so "active users" cannot be derived and is intentionally not exposed.
+   */
+  private async getUserStats(from: Date, to: Date): Promise<UserStats> {
+    const [total, newUsers, verified, unverified, roleGroups] =
+      await Promise.all([
+        this.prisma.user.count(),
+        this.prisma.user.count({ where: { createdAt: { gte: from, lte: to } } }),
+        this.prisma.user.count({ where: { emailVerified: true } }),
+        this.prisma.user.count({ where: { emailVerified: false } }),
+        this.prisma.user.groupBy({
+          by: ['role'],
+          _count: { _all: true },
+        }),
+      ]);
+
+    return {
+      total,
+      new: newUsers,
+      verified,
+      unverified,
+      byRole: roleGroups.map((group) => ({
+        role: group.role,
+        count: group._count._all,
+      })),
     };
   }
 }
