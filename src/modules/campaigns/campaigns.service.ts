@@ -235,6 +235,20 @@ export class CampaignsService {
     });
   }
 
+  /** Admin variant: publish a campaign regardless of project ownership. */
+  async adminPublish(id: string): Promise<Campaign> {
+    const campaign = await this.findCampaignOrFail(id);
+
+    if (campaign.status === CampaignStatus.PUBLISHED) {
+      throw new ConflictException('Campaign is already published');
+    }
+
+    return this.prisma.campaign.update({
+      where: { id },
+      data: { status: CampaignStatus.PUBLISHED, publishedAt: new Date() },
+    });
+  }
+
   /**
    * Takes a published campaign offline without touching its content. The
    * explicit counterpart to {@link publish}, so un-publishing is always
@@ -242,6 +256,20 @@ export class CampaignsService {
    */
   async unpublish(userId: string, id: string): Promise<Campaign> {
     const campaign = await this.findOwnedOrFail(userId, id);
+
+    if (campaign.status === CampaignStatus.DRAFT) {
+      throw new ConflictException('Campaign is not published');
+    }
+
+    return this.prisma.campaign.update({
+      where: { id },
+      data: { status: CampaignStatus.DRAFT, publishedAt: null },
+    });
+  }
+
+  /** Admin variant: unpublish a campaign regardless of project ownership. */
+  async adminUnpublish(id: string): Promise<Campaign> {
+    const campaign = await this.findCampaignOrFail(id);
 
     if (campaign.status === CampaignStatus.DRAFT) {
       throw new ConflictException('Campaign is not published');

@@ -179,4 +179,12 @@ export class AdminCampaignsService {
   async deleteCampaign(id: string) {
     return this.campaigns.adminRemove(id);
   }
+
+  async publishCampaign(id: string) {
+    return this.campaigns.adminPublish(id);
+  }
+
+  async unpublishCampaign(id: string) {
+    return this.campaigns.adminUnpublish(id);
+  }
 }

@@ -3,9 +3,11 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
   UseGuards,
   UsePipes,
@@ -49,5 +51,17 @@ export class AdminCampaignsController {
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminCampaigns.deleteCampaign(id);
+  }
+
+  @Post(':id/publish')
+  @HttpCode(200)
+  publish(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminCampaigns.publishCampaign(id);
+  }
+
+  @Post(':id/unpublish')
+  @HttpCode(200)
+  unpublish(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminCampaigns.unpublishCampaign(id);
   }
 }
