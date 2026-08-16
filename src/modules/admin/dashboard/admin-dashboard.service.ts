@@ -2,11 +2,13 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
+  CampaignStats,
   ContentStats,
   DashboardOverview,
   KnowledgeStats,
   ProjectStats,
   SocialStats,
+  StrategyStats,
   SubscriptionStats,
   UserStats,
   WorkflowStats,
@@ -71,6 +73,8 @@ export class AdminDashboardService {
       content: await this.getContentStats(),
       knowledge: await this.getKnowledgeStats(),
       social: await this.getSocialStats(),
+      strategies: await this.getStrategyStats(),
+      campaigns: await this.getCampaignStats(),
     };
   }
 
@@ -295,6 +299,52 @@ export class AdminDashboardService {
       accounts,
       accountsByPlatform: accountPlatformGroups.map((group) => ({
         platform: group.platform,
+        count: group._count._all,
+      })),
+    };
+  }
+
+  /** Strategy statistics: workflow status and human approval status. */
+  private async getStrategyStats(): Promise<StrategyStats> {
+    const [total, statusGroups, approvalGroups] = await Promise.all([
+      this.prisma.marketingStrategy.count(),
+      this.prisma.marketingStrategy.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.marketingStrategy.groupBy({
+        by: ['approvalStatus'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    return {
+      total,
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
+        count: group._count._all,
+      })),
+      byApprovalStatus: approvalGroups.map((group) => ({
+        approvalStatus: group.approvalStatus,
+        count: group._count._all,
+      })),
+    };
+  }
+
+  /** Campaign statistics: total and DRAFT/PUBLISHED status breakdown. */
+  private async getCampaignStats(): Promise<CampaignStats> {
+    const [total, statusGroups] = await Promise.all([
+      this.prisma.campaign.count(),
+      this.prisma.campaign.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    return {
+      total,
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
         count: group._count._all,
       })),
     };
