@@ -14,6 +14,7 @@ import type {
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SocialPublicationsService } from '../../social/social-publications.service';
 import { AdminSocialPublicationsQueryDto } from './dto/admin-social-publications-query.dto';
+import { AdminUpdateSocialPublicationDto } from './dto/admin-update-social-publication.dto';
 import type {
   AdminSocialAccountRef,
   AdminSocialPublicationDetail,
@@ -339,5 +340,9 @@ export class AdminSocialPublicationsService {
         : null,
       socialAccount: socialAccount ? this.presentAccount(socialAccount) : null,
     };
+  }
+
+  async updatePublication(id: string, dto: AdminUpdateSocialPublicationDto) {
+    return this.publications.adminUpdateCaption(id, dto.caption);
   }
 }

@@ -281,6 +281,43 @@ export class SocialPublicationsService {
     return updated;
   }
 
+  /**
+   * Admin variant: edits the caption of a publication regardless of project
+   * ownership. Only pre-publish (QUEUED/SCHEDULED) and FAILED publications can
+   * be edited: the queue worker reads the caption from the row when the job
+   * fires, so an edit before publishing is picked up, while already published,
+   * in-flight, or cancelled records are immutable.
+   */
+  async adminUpdateCaption(
+    id: string,
+    caption: string,
+  ): Promise<SocialPublication> {
+    const publication = await this.findPublicationOrFail(id);
+    if (
+      publication.status !== SocialPublicationStatus.QUEUED &&
+      publication.status !== SocialPublicationStatus.SCHEDULED &&
+      publication.status !== SocialPublicationStatus.FAILED
+    ) {
+      throw new ConflictException(
+        `A ${publication.status} publication cannot be edited`,
+      );
+    }
+    return this.prisma.socialPublication.update({
+      where: { id },
+      data: { caption },
+    });
+  }
+
+  private async findPublicationOrFail(id: string) {
+    const publication = await this.prisma.socialPublication.findUnique({
+      where: { id },
+    });
+    if (!publication) {
+      throw new NotFoundException(`Social publication ${id} not found`);
+    }
+    return publication;
+  }
+
   private enqueue(publication: SocialPublication): Promise<unknown> {
     return this.queue.add(
       'publish',

@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Query,
   UseGuards,
   UsePipes,
@@ -11,6 +13,7 @@ import {
 import { AdminGuard } from '../admin.guard';
 import { AdminSocialPublicationsService } from './admin-social-publications.service';
 import { AdminSocialPublicationsQueryDto } from './dto/admin-social-publications-query.dto';
+import { AdminUpdateSocialPublicationDto } from './dto/admin-update-social-publication.dto';
 
 @Controller('admin/social/publications')
 @UseGuards(AdminGuard)
@@ -34,5 +37,13 @@ export class AdminSocialPublicationsController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminSocialPublications.getPublication(id);
+  }
+
+  @Patch(':id')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminUpdateSocialPublicationDto,
+  ) {
+    return this.adminSocialPublications.updatePublication(id, dto);
   }
 }
