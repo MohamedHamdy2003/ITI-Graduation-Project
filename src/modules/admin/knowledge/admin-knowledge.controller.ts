@@ -1,0 +1,31 @@
+import {
+  Controller,
+  Get,
+  Query,
+  UseGuards,
+  UsePipes,
+  ValidationPipe,
+} from '@nestjs/common';
+import { AdminGuard } from '../admin.guard';
+import { AdminKnowledgeService } from './admin-knowledge.service';
+import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
+
+@Controller('admin/knowledge')
+@UseGuards(AdminGuard)
+@UsePipes(
+  new ValidationPipe({
+    whitelist: true,
+    forbidNonWhitelisted: true,
+    transform: true,
+  }),
+)
+export class AdminKnowledgeController {
+  constructor(
+    private readonly adminKnowledge: AdminKnowledgeService,
+  ) {}
+
+  @Get('sources')
+  listSources(@Query() query: AdminKnowledgeSourcesQueryDto) {
+    return this.adminKnowledge.listSources(query);
+  }
+}

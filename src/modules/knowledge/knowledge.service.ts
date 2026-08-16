@@ -389,7 +389,7 @@ function asObject(value: Prisma.JsonValue | null): Record<string, unknown> {
     : {};
 }
 
-function sourceFreshness(source: {
+export function sourceFreshness(source: {
   type: KnowledgeSourceType;
   status: KnowledgeSourceStatus;
   indexedAt: Date | null;

@@ -1,0 +1,106 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+
+import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  KnowledgeService,
+  sourceFreshness,
+} from '../../knowledge/knowledge.service';
+import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
+import type {
+  AdminKnowledgeSourceListItem,
+} from './types/admin-knowledge.types';
+
+@Injectable()
+export class AdminKnowledgeService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly knowledge: KnowledgeService,
+  ) {}
+
+  async listSources(query: AdminKnowledgeSourcesQueryDto) {
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      search,
+      status,
+      type,
+      projectId,
+      from,
+      to,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
+
+    const where: Prisma.KnowledgeSourceWhereInput = {};
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.OR = [
+        { name: { contains: normalizedSearch, mode: 'insensitive' } },
+        { url: { contains: normalizedSearch, mode: 'insensitive' } },
+        {
+          project: {
+            name: { contains: normalizedSearch, mode: 'insensitive' },
+          },
+        },
+      ];
+    }
+    if (status) where.status = status;
+    if (type) where.type = type;
+    if (projectId) where.projectId = projectId;
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
+
+    const orderBy: Prisma.KnowledgeSourceOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { createdAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.knowledgeSource.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          type: true,
+          status: true,
+          name: true,
+          url: true,
+          error: true,
+          indexedAt: true,
+          createdAt: true,
+          updatedAt: true,
+          project: { select: { id: true, name: true } },
+          _count: { select: { pages: true } },
+        },
+      }),
+      this.prisma.knowledgeSource.count({ where }),
+    ]);
+
+    return {
+      data: items.map(
+        ({ project, _count, ...source }): AdminKnowledgeSourceListItem => ({
+          ...source,
+          project,
+          pageCount: _count.pages,
+          freshness: sourceFreshness(source),
+        }),
+      ),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+}
