@@ -4,6 +4,7 @@ import { DashboardQueryDto } from './dto/dashboard-query.dto';
 import {
   ContentStats,
   DashboardOverview,
+  KnowledgeStats,
   ProjectStats,
   SubscriptionStats,
   UserStats,
@@ -67,6 +68,7 @@ export class AdminDashboardService {
       subscriptions: await this.getSubscriptionStats(),
       workflows: await this.getWorkflowStats(),
       content: await this.getContentStats(),
+      knowledge: await this.getKnowledgeStats(),
     };
   }
 
@@ -225,6 +227,35 @@ export class AdminDashboardService {
 
     return {
       total,
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
+        count: group._count._all,
+      })),
+    };
+  }
+
+  /** Knowledge statistics: sources (by type/status) and crawled pages. */
+  private async getKnowledgeStats(): Promise<KnowledgeStats> {
+    const [total, pages, typeGroups, statusGroups] = await Promise.all([
+      this.prisma.knowledgeSource.count(),
+      this.prisma.knowledgePage.count(),
+      this.prisma.knowledgeSource.groupBy({
+        by: ['type'],
+        _count: { _all: true },
+      }),
+      this.prisma.knowledgeSource.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+    ]);
+
+    return {
+      total,
+      pages,
+      byType: typeGroups.map((group) => ({
+        type: group.type,
+        count: group._count._all,
+      })),
       byStatus: statusGroups.map((group) => ({
         status: group.status,
         count: group._count._all,
