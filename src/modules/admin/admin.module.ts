@@ -12,7 +12,7 @@ import { AdminProjectsService } from './projects/admin-projects.service';
 import { AuthService } from '../auth/auth.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, AuthModule],
   controllers: [
     AdminController,
     AdminDashboardController,
