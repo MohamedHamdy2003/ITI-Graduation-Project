@@ -222,10 +222,15 @@ export class AdminWorkflowsService {
     });
 
     // Read-repair stale accounting for this single execution before presenting
-    // it, matching how the strategy detail endpoint keeps usage fresh.
+    // it, matching how the strategy detail endpoint keeps usage fresh. If the
+    // execution was deleted between the lookup and the reconciliation, the
+    // reconcile query returns nothing — surface a 404 instead of stale data.
     const [reconciled] = await this.accounting.reconcileForPresentation([
       execution,
     ]);
+    if (!reconciled) {
+      throw new NotFoundException(`Workflow execution with ID ${id} not found`);
+    }
     const refreshed = { ...execution, ...reconciled };
 
     const parent = execution.strategy ?? execution.contentRun;
