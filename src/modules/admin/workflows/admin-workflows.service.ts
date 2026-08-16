@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   WorkflowAccountingStatus,
   type Prisma,
@@ -10,6 +14,7 @@ import { WorkflowAccountingService } from '../../workflow-accounting/workflow-ac
 import { AdminWorkflowExecutionsQueryDto } from './dto/admin-workflow-executions-query.dto';
 import type {
   AdminWorkflowCampaignRef,
+  AdminWorkflowExecutionDetail,
   AdminWorkflowExecutionListItem,
   AdminWorkflowProjectRef,
   AdminWorkflowUserRef,
@@ -129,40 +134,7 @@ export class AdminWorkflowsService {
         take: limit,
         select: {
           ...this.executionSelect,
-          strategy: {
-            select: {
-              campaign: {
-                select: {
-                  id: true,
-                  name: true,
-                  project: {
-                    select: {
-                      id: true,
-                      name: true,
-                      user: { select: { id: true, name: true, email: true } },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          contentRun: {
-            select: {
-              campaign: {
-                select: {
-                  id: true,
-                  name: true,
-                  project: {
-                    select: {
-                      id: true,
-                      name: true,
-                      user: { select: { id: true, name: true, email: true } },
-                    },
-                  },
-                },
-              },
-            },
-          },
+          ...this.executionRefsSelect,
         },
       }),
       this.prisma.workflowExecution.count({ where }),
@@ -195,6 +167,84 @@ export class AdminWorkflowsService {
     updatedAt: true,
     usageCollectedAt: true,
   } satisfies Prisma.WorkflowExecutionSelect;
+
+  protected campaignRefSelect = {
+    select: {
+      id: true,
+      name: true,
+      project: {
+        select: {
+          id: true,
+          name: true,
+          user: { select: { id: true, name: true, email: true } },
+        },
+      },
+    },
+  } as const;
+
+  protected executionRefsSelect = {
+    strategy: {
+      select: {
+        campaign: this.campaignRefSelect,
+      },
+    },
+    contentRun: {
+      select: {
+        campaign: this.campaignRefSelect,
+      },
+    },
+  } as const;
+
+  async getExecution(id: string): Promise<AdminWorkflowExecutionDetail> {
+    const execution = await this.prisma.workflowExecution.findUnique({
+      where: { id },
+      select: {
+        ...this.executionSelect,
+        strategyId: true,
+        contentRunId: true,
+        strategy: {
+          select: {
+            input: true,
+            output: true,
+            suspendPayload: true,
+            campaign: this.campaignRefSelect,
+          },
+        },
+        contentRun: {
+          select: {
+            input: true,
+            output: true,
+            suspendPayload: true,
+            campaign: this.campaignRefSelect,
+          },
+        },
+      },
+    });
+
+    if (!execution) {
+      throw new NotFoundException(`Workflow execution with ID ${id} not found`);
+    }
+
+    // Read-repair stale accounting for this single execution before presenting
+    // it, matching how the strategy detail endpoint keeps usage fresh.
+    const [reconciled] = await this.accounting.reconcileForPresentation([
+      execution,
+    ]);
+    const refreshed = { ...execution, ...reconciled };
+
+    const parent = execution.strategy ?? execution.contentRun;
+
+    return {
+      ...this.presentListItem(refreshed),
+      strategyId: execution.strategyId,
+      contentRunId: execution.contentRunId,
+      workflowInput: parent?.input ?? null,
+      workflowOutput: parent?.output ?? null,
+      suspendPayload: parent?.suspendPayload ?? null,
+      usageCollectedAt: refreshed.usageCollectedAt,
+      updatedAt: refreshed.updatedAt,
+    };
+  }
 
   protected presentListItem(
     execution: WorkflowExecutionWithRefs,

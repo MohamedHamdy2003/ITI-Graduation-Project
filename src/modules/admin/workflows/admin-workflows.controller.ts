@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -25,5 +27,10 @@ export class AdminWorkflowsController {
   @Get('executions')
   list(@Query() query: AdminWorkflowExecutionsQueryDto) {
     return this.adminWorkflows.listExecutions(query);
+  }
+
+  @Get('executions/:id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminWorkflows.getExecution(id);
   }
 }

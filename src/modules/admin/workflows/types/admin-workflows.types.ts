@@ -45,3 +45,15 @@ export interface AdminWorkflowExecutionListItem {
   project: AdminWorkflowProjectRef | null;
   campaign: AdminWorkflowCampaignRef | null;
 }
+/** Full workflow execution view: metadata, refs, persisted input/output. */
+export interface AdminWorkflowExecutionDetail extends AdminWorkflowExecutionListItem {
+  strategyId: string | null;
+  contentRunId: string | null;
+  /** Workflow input persisted on the parent strategy/content run. */
+  workflowInput: unknown;
+  /** Final workflow output, present once the run is READY. */
+  workflowOutput: unknown;
+  suspendPayload: unknown;
+  usageCollectedAt: Date | null;
+  updatedAt: Date;
+}
