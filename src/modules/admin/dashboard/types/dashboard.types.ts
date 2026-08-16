@@ -7,6 +7,7 @@ import type {
   SocialPlatform,
   SocialPublicationStatus,
   StrategyApprovalStatus,
+  SubscriptionStatus,
   UserRole,
   WorkflowExecutionKind,
   WorkflowRunStatus,
@@ -43,6 +44,7 @@ export interface SubscriptionStats {
   active: number;
   canceled: number;
   paused: number;
+  byStatus: Array<{ status: SubscriptionStatus; count: number }>;
   /** Distribution by plan; `planCode` is null when no plan is attached. */
   byPlan: Array<{ planCode: string | null; count: number }>;
   /**

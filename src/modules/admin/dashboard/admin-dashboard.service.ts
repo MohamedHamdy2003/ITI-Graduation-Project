@@ -133,27 +133,35 @@ export class AdminDashboardService {
   }
 
   /**
-   * Subscription statistics. Active/canceled/paused are all-time counts by
-   * status; byPlan groups subscriptions by the attached plan. Revenue is the
-   * sum of consumed plan-change quotes (actual money moved through the app).
+   * Subscription statistics. Active/canceled/paused are derived from a single
+   * status groupBy; byPlan groups subscriptions by the attached plan. Revenue
+   * is the sum of consumed plan-change quotes (actual money moved through the
+   * app).
    */
   private async getSubscriptionStats(): Promise<SubscriptionStats> {
-    const [total, active, canceled, paused, planGroups, revenue] =
-      await Promise.all([
-        this.prisma.subscription.count(),
-        this.prisma.subscription.count({ where: { status: 'ACTIVE' } }),
-        this.prisma.subscription.count({ where: { status: 'CANCELLED' } }),
-        this.prisma.subscription.count({ where: { status: 'PAUSED' } }),
-        this.prisma.subscription.groupBy({
-          by: ['planId'],
-          _count: { _all: true },
-        }),
-        this.prisma.planChangeQuote.aggregate({
-          where: { consumedAt: { not: null } },
-          _sum: { amountDueCents: true },
-          _count: { _all: true },
-        }),
-      ]);
+    const [total, statusGroups, planGroups, revenue] = await Promise.all([
+      this.prisma.subscription.count(),
+      this.prisma.subscription.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.subscription.groupBy({
+        by: ['planId'],
+        _count: { _all: true },
+      }),
+      this.prisma.planChangeQuote.aggregate({
+        where: { consumedAt: { not: null } },
+        _sum: { amountDueCents: true },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byStatus = statusGroups.map((group) => ({
+      status: group.status,
+      count: group._count._all,
+    }));
+    const countFor = (status: string) =>
+      byStatus.find((entry) => entry.status === status)?.count ?? 0;
 
     const planIds = planGroups
       .map((group) => group.planId)
@@ -168,9 +176,10 @@ export class AdminDashboardService {
 
     return {
       total,
-      active,
-      canceled,
-      paused,
+      active: countFor('ACTIVE'),
+      canceled: countFor('CANCELLED'),
+      paused: countFor('PAUSED'),
+      byStatus,
       byPlan: planGroups.map((group) => ({
         planCode: group.planId ? codeByPlanId.get(group.planId) ?? null : null,
         count: group._count._all,
