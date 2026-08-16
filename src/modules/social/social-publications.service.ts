@@ -314,9 +314,13 @@ export class SocialPublicationsService {
         `A ${publication.status} publication cannot be edited`,
       );
     }
+    const trimmed = caption.trim();
+    if (!trimmed) {
+      throw new BadRequestException('Caption cannot be empty');
+    }
     return this.prisma.socialPublication.update({
       where: { id },
-      data: { caption },
+      data: { caption: trimmed },
     });
   }
 
