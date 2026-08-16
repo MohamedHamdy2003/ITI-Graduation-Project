@@ -4,6 +4,8 @@ import type {
   GeneratedContentStatus,
   SocialPlatform,
   SocialPublicationStatus,
+  StrategyApprovalStatus,
+  WorkflowRunStatus,
 } from '@prisma/client';
 
 /** Owning project reference attached to admin campaign responses. */
@@ -97,4 +99,29 @@ export interface AdminCampaignPublicationListItem {
   revision: number;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** One strategy workflow run under a campaign (Campaign → Workflow Run). */
+export interface AdminCampaignStrategyListItem {
+  id: string;
+  runId: string | null;
+  status: WorkflowRunStatus;
+  approvalStatus: StrategyApprovalStatus;
+  error: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  executionCount: number;
+}
+
+/** One content workflow run under a campaign (Campaign → Workflow Run). */
+export interface AdminCampaignContentRunListItem {
+  id: string;
+  runId: string | null;
+  status: WorkflowRunStatus;
+  contentCount: number;
+  error: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  executionCount: number;
 }

@@ -11,11 +11,15 @@ import { AdminCampaignsQueryDto } from './dto/admin-campaigns-query.dto';
 import { AdminUpdateCampaignDto } from './dto/admin-update-campaign.dto';
 import { AdminCampaignContentsQueryDto } from './dto/admin-campaign-contents-query.dto';
 import { AdminCampaignPublicationsQueryDto } from './dto/admin-campaign-publications-query.dto';
+import { AdminCampaignStrategiesQueryDto } from './dto/admin-campaign-strategies-query.dto';
+import { AdminCampaignContentRunsQueryDto } from './dto/admin-campaign-content-runs-query.dto';
 import type {
   AdminCampaignContentListItem,
+  AdminCampaignContentRunListItem,
   AdminCampaignDetail,
   AdminCampaignListItem,
   AdminCampaignPublicationListItem,
+  AdminCampaignStrategyListItem,
 } from './types/admin-campaigns.types';
 
 @Injectable()
@@ -273,6 +277,92 @@ export class AdminCampaignsService {
       data: items.map((item): AdminCampaignPublicationListItem => ({
         ...item,
       })),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async listCampaignStrategies(
+    id: string,
+    query: AdminCampaignStrategiesQueryDto,
+  ) {
+    await this.findCampaignOrFail(id);
+
+    const { page = 1, limit = 20, status, approvalStatus } = query;
+
+    const where: Prisma.MarketingStrategyWhereInput = { campaignId: id };
+    if (status) where.status = status;
+    if (approvalStatus) where.approvalStatus = approvalStatus;
+
+    const [items, total] = await Promise.all([
+      this.prisma.marketingStrategy.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          runId: true,
+          status: true,
+          approvalStatus: true,
+          error: true,
+          reviewedAt: true,
+          createdAt: true,
+          updatedAt: true,
+          _count: { select: { executions: true } },
+        },
+      }),
+      this.prisma.marketingStrategy.count({ where }),
+    ]);
+
+    return {
+      data: items.map(
+        ({ _count, ...strategy }): AdminCampaignStrategyListItem => ({
+          ...strategy,
+          executionCount: _count.executions,
+        }),
+      ),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async listCampaignContentRuns(
+    id: string,
+    query: AdminCampaignContentRunsQueryDto,
+  ) {
+    await this.findCampaignOrFail(id);
+
+    const { page = 1, limit = 20, status } = query;
+
+    const where: Prisma.CampaignContentRunWhereInput = { campaignId: id };
+    if (status) where.status = status;
+
+    const [items, total] = await Promise.all([
+      this.prisma.campaignContentRun.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          runId: true,
+          status: true,
+          contentCount: true,
+          error: true,
+          createdAt: true,
+          updatedAt: true,
+          _count: { select: { executions: true } },
+        },
+      }),
+      this.prisma.campaignContentRun.count({ where }),
+    ]);
+
+    return {
+      data: items.map(
+        ({ _count, ...run }): AdminCampaignContentRunListItem => ({
+          ...run,
+          executionCount: _count.executions,
+        }),
+      ),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
