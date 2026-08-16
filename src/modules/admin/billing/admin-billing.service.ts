@@ -7,7 +7,9 @@ import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
+import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
 import type {
+  AdminPlan,
   AdminSubscriptionDetail,
   AdminSubscriptionListItem,
 } from './types/admin-billing.types';
@@ -115,6 +117,71 @@ export class AdminBillingService {
       eventCount,
     };
   }
+
+  async listPlans(query: AdminBillingPlansQueryDto) {
+    const { page = 1, limit = 20, sortBy, sortOrder, active } = query;
+
+    const where: Prisma.PlanWhereInput = {};
+    if (active !== undefined) where.active = active === 'true';
+
+    const orderBy: Prisma.PlanOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { sortOrder: 'asc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.plan.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          ...this.planSelect,
+          _count: { select: { subscriptions: true } },
+        },
+      }),
+      this.prisma.plan.count({ where }),
+    ]);
+
+    return {
+      data: items.map(({ _count, ...plan }): AdminPlan => ({
+        ...plan,
+        subscriberCount: _count.subscriptions,
+      })),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getPlan(id: string): Promise<AdminPlan> {
+    const plan = await this.prisma.plan.findUnique({
+      where: { id },
+      select: {
+        ...this.planSelect,
+        _count: { select: { subscriptions: true } },
+      },
+    });
+
+    if (!plan) {
+      throw new NotFoundException(`Plan with ID ${id} not found`);
+    }
+
+    const { _count, ...rest } = plan;
+    return { ...rest, subscriberCount: _count.subscriptions };
+  }
+
+  protected planSelect = {
+    id: true,
+    code: true,
+    name: true,
+    description: true,
+    sortOrder: true,
+    active: true,
+    stripeProductId: true,
+    priceMonthlyCents: true,
+    priceYearlyCents: true,
+    generationCredits: true,
+    createdAt: true,
+    updatedAt: true,
+  } satisfies Prisma.PlanSelect;
 
   protected subscriptionSelect = {
     id: true,
