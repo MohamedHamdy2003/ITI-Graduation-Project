@@ -9,11 +9,14 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
 import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
 import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto';
+import { AdminBillingEventsQueryDto } from './dto/admin-billing-events-query.dto';
 import type {
   AdminPlan,
   AdminPlanChangeQuoteDetail,
   AdminPlanChangeQuoteListItem,
   AdminSubscriptionDetail,
+  AdminSubscriptionEventDetail,
+  AdminSubscriptionEventListItem,
   AdminSubscriptionListItem,
 } from './types/admin-billing.types';
 
@@ -314,6 +317,98 @@ export class AdminBillingService {
             plan: subscription.plan,
           }
         : null,
+    };
+  }
+
+  async listEvents(query: AdminBillingEventsQueryDto) {
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      type,
+      subscriptionId,
+      from,
+      to,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
+
+    const where: Prisma.SubscriptionEventWhereInput = {};
+    if (subscriptionId) where.subscriptionId = subscriptionId;
+    const normalizedType = type?.trim();
+    if (normalizedType) {
+      where.type = { contains: normalizedType, mode: 'insensitive' };
+    }
+    if (from || to) {
+      where.processedAt = {};
+      if (from) where.processedAt.gte = new Date(from);
+      if (to) where.processedAt.lte = new Date(to);
+    }
+
+    const orderBy: Prisma.SubscriptionEventOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { processedAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.subscriptionEvent.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          stripeEventId: true,
+          type: true,
+          subscriptionId: true,
+          processedAt: true,
+        },
+      }),
+      this.prisma.subscriptionEvent.count({ where }),
+    ]);
+
+    return {
+      data: items as AdminSubscriptionEventListItem[],
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getEvent(id: string): Promise<AdminSubscriptionEventDetail> {
+    const event = await this.prisma.subscriptionEvent.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        stripeEventId: true,
+        type: true,
+        subscriptionId: true,
+        processedAt: true,
+        payload: true,
+        subscription: {
+          select: {
+            id: true,
+            status: true,
+            plan: { select: { id: true, code: true, name: true } },
+          },
+        },
+      },
+    });
+
+    if (!event) {
+      throw new NotFoundException(`Subscription event with ID ${id} not found`);
+    }
+
+    return {
+      id: event.id,
+      stripeEventId: event.stripeEventId,
+      type: event.type,
+      subscriptionId: event.subscriptionId,
+      processedAt: event.processedAt,
+      payload: event.payload,
+      subscription: event.subscription,
     };
   }
 

@@ -13,6 +13,7 @@ import { AdminBillingService } from './admin-billing.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
 import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
 import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto';
+import { AdminBillingEventsQueryDto } from './dto/admin-billing-events-query.dto';
 
 @Controller('admin/billing')
 @UseGuards(AdminGuard)
@@ -54,5 +55,15 @@ export class AdminBillingController {
   @Get('quotes/:id')
   getQuote(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminBilling.getQuote(id);
+  }
+
+  @Get('events')
+  listEvents(@Query() query: AdminBillingEventsQueryDto) {
+    return this.adminBilling.listEvents(query);
+  }
+
+  @Get('events/:id')
+  getEvent(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminBilling.getEvent(id);
   }
 }
