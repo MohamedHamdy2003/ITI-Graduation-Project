@@ -158,7 +158,7 @@ export class AdminProjectsService {
   private async findProjectOrFail(id: string) {
     const project = await this.prisma.project.findUnique({
       where: { id },
-      select: { id: true, status: true },
+      select: { id: true, status: true, name: true },
     });
 
     if (!project) {
@@ -166,5 +166,25 @@ export class AdminProjectsService {
     }
 
     return project;
+  }
+
+  async deleteProject(id: string) {
+    const project = await this.findProjectOrFail(id);
+
+    const [campaignCount, knowledgeSourceCount] = await Promise.all([
+      this.prisma.campaign.count({ where: { projectId: id } }),
+      this.prisma.knowledgeSource.count({ where: { projectId: id } }),
+    ]);
+
+    if (campaignCount > 0 || knowledgeSourceCount > 0) {
+      throw new ConflictException(
+        `Cannot delete project "${project.name}": it still contains ` +
+          `${campaignCount} campaign(s) and ${knowledgeSourceCount} knowledge source(s). ` +
+          'Archive the project instead of deleting it.',
+      );
+    }
+
+    await this.prisma.project.delete({ where: { id } });
+    return { id, name: project.name, deleted: true };
   }
 }

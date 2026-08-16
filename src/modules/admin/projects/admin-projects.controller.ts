@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -43,5 +44,10 @@ export class AdminProjectsController {
     @Body() dto: AdminUpdateProjectDto,
   ) {
     return this.adminProjectsService.updateProject(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminProjectsService.deleteProject(id);
   }
 }
