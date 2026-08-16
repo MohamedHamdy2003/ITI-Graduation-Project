@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { SubscriptionStatus, type Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscriptions-query.dto';
@@ -12,6 +12,7 @@ import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto
 import { AdminBillingEventsQueryDto } from './dto/admin-billing-events-query.dto';
 import { AdminBillingCreditEventsQueryDto } from './dto/admin-billing-credit-events-query.dto';
 import type {
+  AdminBillingOverview,
   AdminGenerationCreditEventListItem,
   AdminPlan,
   AdminPlanChangeQuoteDetail,
@@ -503,6 +504,83 @@ export class AdminBillingService {
     }
 
     return event;
+  }
+
+  async getOverview(): Promise<AdminBillingOverview> {
+    const [
+      totalPlans,
+      activePlans,
+      totalSubscriptions,
+      statusGroups,
+      planGroups,
+      pendingChangeCount,
+      revenue,
+      totalCreditEvents,
+      refundedCreditEvents,
+    ] = await Promise.all([
+      this.prisma.plan.count(),
+      this.prisma.plan.count({ where: { active: true } }),
+      this.prisma.subscription.count(),
+      this.prisma.subscription.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.subscription.groupBy({
+        by: ['planId'],
+        _count: { _all: true },
+      }),
+      this.prisma.subscription.count({
+        where: { pendingPlanId: { not: null } },
+      }),
+      this.prisma.planChangeQuote.aggregate({
+        where: { consumedAt: { not: null } },
+        _sum: { amountDueCents: true },
+        _count: { _all: true },
+      }),
+      this.prisma.generationCreditEvent.count(),
+      this.prisma.generationCreditEvent.count({
+        where: { refundedAt: { not: null } },
+      }),
+    ]);
+
+    const countFor = (status: SubscriptionStatus) =>
+      statusGroups.find((group) => group.status === status)?._count._all ?? 0;
+
+    const planIds = planGroups
+      .map((group) => group.planId)
+      .filter((id): id is string => id !== null);
+    const plans = planIds.length
+      ? await this.prisma.plan.findMany({
+          where: { id: { in: planIds } },
+          select: { id: true, code: true },
+        })
+      : [];
+    const codeByPlanId = new Map(plans.map((plan) => [plan.id, plan.code]));
+
+    return {
+      totalPlans,
+      activePlans,
+      totalSubscriptions,
+      byStatus: statusGroups.map((group) => ({
+        status: group.status,
+        count: group._count._all,
+      })),
+      byPlan: planGroups.map((group) => ({
+        planCode: group.planId
+          ? (codeByPlanId.get(group.planId) ?? null)
+          : null,
+        count: group._count._all,
+      })),
+      active: countFor(SubscriptionStatus.ACTIVE),
+      trialing: countFor(SubscriptionStatus.TRIALING),
+      pastDue: countFor(SubscriptionStatus.PAST_DUE),
+      canceled: countFor(SubscriptionStatus.CANCELLED),
+      pendingChangeCount,
+      totalRevenueCents: revenue._sum.amountDueCents ?? 0,
+      chargedPlanChanges: revenue._count._all,
+      totalCreditEvents,
+      refundedCreditEvents,
+    };
   }
 
   protected subscriptionSelect = {

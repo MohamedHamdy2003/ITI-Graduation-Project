@@ -77,4 +77,9 @@ export class AdminBillingController {
   getCreditEvent(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminBilling.getCreditEvent(id);
   }
+
+  @Get('overview')
+  overview() {
+    return this.adminBilling.getOverview();
+  }
 }
