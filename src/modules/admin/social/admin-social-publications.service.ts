@@ -175,6 +175,28 @@ export class AdminSocialPublicationsService {
     updatedAt: true,
   } satisfies Prisma.SocialPublicationSelect;
 
+  protected socialAccountRefSelect = {
+    select: {
+      id: true,
+      platform: true,
+      name: true,
+      username: true,
+      imageUrl: true,
+      externalId: true,
+      selected: true,
+      available: true,
+      connection: {
+        select: {
+          id: true,
+          status: true,
+          provider: true,
+          lastSyncedAt: true,
+          lastError: true,
+        },
+      },
+    },
+  } as const;
+
   protected publicationRefsSelect = {
     content: {
       select: {
@@ -189,27 +211,7 @@ export class AdminSocialPublicationsService {
         },
       },
     },
-    socialAccount: {
-      select: {
-        id: true,
-        platform: true,
-        name: true,
-        username: true,
-        imageUrl: true,
-        externalId: true,
-        selected: true,
-        available: true,
-        connection: {
-          select: {
-            id: true,
-            status: true,
-            provider: true,
-            lastSyncedAt: true,
-            lastError: true,
-          },
-        },
-      },
-    },
+    socialAccount: this.socialAccountRefSelect,
   } satisfies Prisma.SocialPublicationSelect;
 
   protected presentListItem(
@@ -282,27 +284,7 @@ export class AdminSocialPublicationsService {
             },
           },
         },
-        socialAccount: {
-          select: {
-            id: true,
-            platform: true,
-            name: true,
-            username: true,
-            imageUrl: true,
-            externalId: true,
-            selected: true,
-            available: true,
-            connection: {
-              select: {
-                id: true,
-                status: true,
-                provider: true,
-                lastSyncedAt: true,
-                lastError: true,
-              },
-            },
-          },
-        },
+        socialAccount: this.socialAccountRefSelect,
       },
     });
 
