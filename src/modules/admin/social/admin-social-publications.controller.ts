@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -27,5 +29,10 @@ export class AdminSocialPublicationsController {
   @Get()
   list(@Query() query: AdminSocialPublicationsQueryDto) {
     return this.adminSocialPublications.listPublications(query);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminSocialPublications.getPublication(id);
   }
 }

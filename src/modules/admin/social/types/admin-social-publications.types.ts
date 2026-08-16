@@ -1,4 +1,6 @@
 import type {
+  ContentFormat,
+  GeneratedContentStatus,
   SocialConnectionProvider,
   SocialConnectionStatus,
   SocialPlatform,
@@ -63,5 +65,40 @@ export interface AdminSocialPublicationListItem {
   content: AdminSocialContentRef | null;
   campaign: AdminSocialCampaignRef | null;
   project: AdminSocialProjectRef | null;
+  socialAccount: AdminSocialAccountRef | null;
+}
+
+/** Richer generated-content reference on the publication detail. */
+export interface AdminSocialContentDetailRef {
+  id: string;
+  title: string | null;
+  type: string;
+  format: ContentFormat;
+  status: GeneratedContentStatus;
+}
+
+/** Full social publication view for the admin dashboard. */
+export interface AdminSocialPublicationDetail {
+  id: string;
+  status: SocialPublicationStatus;
+  scheduledFor: Date;
+  caption: string;
+  mediaUrl: string | null;
+  platform: SocialPlatform;
+  accountName: string;
+  externalAccountId: string;
+  publishedAt: Date | null;
+  externalPostId: string | null;
+  error: string | null;
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
+  content: AdminSocialContentDetailRef | null;
+  campaign: AdminSocialCampaignRef | null;
+  project: {
+    id: string;
+    name: string;
+    owner: { id: string; name: string; email: string };
+  } | null;
   socialAccount: AdminSocialAccountRef | null;
 }

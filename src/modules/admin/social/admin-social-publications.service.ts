@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
   Prisma,
   SocialConnectionProvider,
@@ -12,6 +16,7 @@ import { SocialPublicationsService } from '../../social/social-publications.serv
 import { AdminSocialPublicationsQueryDto } from './dto/admin-social-publications-query.dto';
 import type {
   AdminSocialAccountRef,
+  AdminSocialPublicationDetail,
   AdminSocialPublicationListItem,
 } from './types/admin-social-publications.types';
 
@@ -245,6 +250,94 @@ export class AdminSocialPublicationsService {
             lastError: account.connection.lastError,
           }
         : null,
+    };
+  }
+
+  async getPublication(id: string): Promise<AdminSocialPublicationDetail> {
+    const publication = await this.prisma.socialPublication.findUnique({
+      where: { id },
+      select: {
+        ...this.publicationSelect,
+        mediaUrl: true,
+        content: {
+          select: {
+            id: true,
+            title: true,
+            type: true,
+            format: true,
+            status: true,
+            campaign: {
+              select: {
+                id: true,
+                name: true,
+                project: {
+                  select: {
+                    id: true,
+                    name: true,
+                    user: { select: { id: true, name: true, email: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        socialAccount: {
+          select: {
+            id: true,
+            platform: true,
+            name: true,
+            username: true,
+            imageUrl: true,
+            externalId: true,
+            selected: true,
+            available: true,
+            connection: {
+              select: {
+                id: true,
+                status: true,
+                provider: true,
+                lastSyncedAt: true,
+                lastError: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!publication) {
+      throw new NotFoundException(`Social publication with ID ${id} not found`);
+    }
+
+    const { content, socialAccount, ...rest } = publication;
+    const project = content?.campaign?.project ?? null;
+
+    return {
+      ...rest,
+      content: content
+        ? {
+            id: content.id,
+            title: content.title,
+            type: content.type,
+            format: content.format,
+            status: content.status,
+          }
+        : null,
+      campaign: content?.campaign
+        ? { id: content.campaign.id, name: content.campaign.name }
+        : null,
+      project: project
+        ? {
+            id: project.id,
+            name: project.name,
+            owner: {
+              id: project.user.id,
+              name: project.user.name,
+              email: project.user.email,
+            },
+          }
+        : null,
+      socialAccount: socialAccount ? this.presentAccount(socialAccount) : null,
     };
   }
 }
