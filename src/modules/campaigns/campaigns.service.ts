@@ -164,10 +164,19 @@ export class CampaignsService {
    * same field validation and date-range rules as {@link update}. Editing a
    * published campaign forces it back to DRAFT and clears `publishedAt`, so the
    * invariant that `publishedAt` always points at the exact published version
-   * is preserved — the same rule the user-facing save-draft flow enforces.
+   * is preserved — the same rule the user-facing save-draft flow enforces. An
+   * empty body is rejected because, on a published campaign, it would otherwise
+   * un-publish with no actual edit.
    */
   async adminUpdate(id: string, dto: UpdateCampaignDto): Promise<Campaign> {
     const campaign = await this.findCampaignOrFail(id);
+
+    if (campaign.status === CampaignStatus.PUBLISHED && !hasAnyValue(dto)) {
+      throw new BadRequestException(
+        'Provide at least one field to edit a published campaign, or use ' +
+          'POST /admin/campaigns/:id/unpublish to take it offline.',
+      );
+    }
 
     return this.prisma.campaign.update({
       where: { id },
