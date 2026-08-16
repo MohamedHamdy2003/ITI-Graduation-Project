@@ -137,22 +137,6 @@ export class AdminService {
     };
   }
 
-  async getAdminCampaigns(page: number, limit: number, search?: string, status?: string, projectId?: string) {
-    const where: any = {};
-    if (projectId) where.projectId = projectId;
-    if (status) where.status = status;
-    if (search) where.name = { contains: search, mode: 'insensitive' };
-    const items = await this.prisma.campaign.findMany({ where, skip: (page - 1) * limit, take: limit });
-    const total = await this.prisma.campaign.count({ where });
-    return { items, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
-  }
-
-  async getAdminCampaignById(id: string) {
-    const campaign = await this.prisma.campaign.findUnique({ where: { id } });
-    if (!campaign) throw new NotFoundException(`Campaign with ID ${id} not found`);
-    return campaign;
-  }
-
   async getAdminStrategies(page: number, limit: number, status?: string, approvalStatus?: string, campaignId?: string) {
     const where: any = {};
     if (campaignId) where.campaignId = campaignId;

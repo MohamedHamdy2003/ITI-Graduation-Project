@@ -72,15 +72,6 @@ export class AdminController {
 
   // ===== Step 2: Resource Management =====
 
-  // Campaign Management
-  @Get('campaigns')
-  async getAdminCampaigns(@Query() query: any, @CurrentUser() currentUser: {}) {
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminCampaigns(page, limit, query.search, query.status, query.projectId);
-  }
-  @Get('campaigns/:id') async getAdminCampaignById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminCampaignById(id); }
-
   // Strategy Management
   @Get('strategies')
   async getAdminStrategies(@Query() query: any, @CurrentUser() currentUser: {}) {
