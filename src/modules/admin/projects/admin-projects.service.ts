@@ -1,8 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ProjectStatus, type Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminProjectsQueryDto } from './dto/admin-projects-query.dto';
+import { AdminUpdateProjectDto } from './dto/admin-update-project.dto';
 import {
   AdminProjectDetail,
   AdminProjectListItem,
@@ -124,5 +129,42 @@ export class AdminProjectsService {
         workflowExecutions,
       },
     };
+  }
+
+  async updateProject(id: string, dto: AdminUpdateProjectDto) {
+    const existing = await this.findProjectOrFail(id);
+
+    const data: Prisma.ProjectUpdateInput = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    if (dto.description !== undefined) data.description = dto.description;
+    if (dto.brandProfile !== undefined) {
+      data.brandProfile = dto.brandProfile as unknown as Prisma.InputJsonValue;
+    }
+
+    if (dto.status !== undefined) {
+      if (dto.status === existing.status) {
+        throw new ConflictException(
+          `Project is already ${dto.status.toLowerCase()}`,
+        );
+      }
+      data.status = dto.status;
+      data.archivedAt =
+        dto.status === ProjectStatus.ARCHIVED ? new Date() : null;
+    }
+
+    return this.prisma.project.update({ where: { id }, data });
+  }
+
+  private async findProjectOrFail(id: string) {
+    const project = await this.prisma.project.findUnique({
+      where: { id },
+      select: { id: true, status: true },
+    });
+
+    if (!project) {
+      throw new NotFoundException(`Project with ID ${id} not found`);
+    }
+
+    return project;
   }
 }

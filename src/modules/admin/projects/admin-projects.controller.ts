@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Query,
   UseGuards,
   UsePipes,
@@ -11,6 +13,7 @@ import {
 import { AdminGuard } from '../admin.guard';
 import { AdminProjectsService } from './admin-projects.service';
 import { AdminProjectsQueryDto } from './dto/admin-projects-query.dto';
+import { AdminUpdateProjectDto } from './dto/admin-update-project.dto';
 
 @Controller('admin/projects')
 @UseGuards(AdminGuard)
@@ -32,5 +35,13 @@ export class AdminProjectsController {
   @Get(':id')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminProjectsService.getProject(id);
+  }
+
+  @Patch(':id')
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AdminUpdateProjectDto,
+  ) {
+    return this.adminProjectsService.updateProject(id, dto);
   }
 }
