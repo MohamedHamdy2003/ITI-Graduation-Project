@@ -14,6 +14,7 @@ import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscript
 import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
 import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto';
 import { AdminBillingEventsQueryDto } from './dto/admin-billing-events-query.dto';
+import { AdminBillingCreditEventsQueryDto } from './dto/admin-billing-credit-events-query.dto';
 
 @Controller('admin/billing')
 @UseGuards(AdminGuard)
@@ -65,5 +66,15 @@ export class AdminBillingController {
   @Get('events/:id')
   getEvent(@Param('id', ParseUUIDPipe) id: string) {
     return this.adminBilling.getEvent(id);
+  }
+
+  @Get('credit-events')
+  listCreditEvents(@Query() query: AdminBillingCreditEventsQueryDto) {
+    return this.adminBilling.listCreditEvents(query);
+  }
+
+  @Get('credit-events/:id')
+  getCreditEvent(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminBilling.getCreditEvent(id);
   }
 }

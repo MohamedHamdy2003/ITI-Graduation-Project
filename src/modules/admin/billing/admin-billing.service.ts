@@ -10,7 +10,9 @@ import { AdminBillingSubscriptionsQueryDto } from './dto/admin-billing-subscript
 import { AdminBillingPlansQueryDto } from './dto/admin-billing-plans-query.dto';
 import { AdminBillingQuotesQueryDto } from './dto/admin-billing-quotes-query.dto';
 import { AdminBillingEventsQueryDto } from './dto/admin-billing-events-query.dto';
+import { AdminBillingCreditEventsQueryDto } from './dto/admin-billing-credit-events-query.dto';
 import type {
+  AdminGenerationCreditEventListItem,
   AdminPlan,
   AdminPlanChangeQuoteDetail,
   AdminPlanChangeQuoteListItem,
@@ -410,6 +412,97 @@ export class AdminBillingService {
       payload: event.payload,
       subscription: event.subscription,
     };
+  }
+
+  async listCreditEvents(query: AdminBillingCreditEventsQueryDto) {
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      userId,
+      kind,
+      refunded,
+      from,
+      to,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
+
+    const where: Prisma.GenerationCreditEventWhereInput = {};
+    if (userId) where.userId = userId;
+    if (kind) where.kind = kind;
+    if (refunded !== undefined) {
+      where.refundedAt = refunded === 'true' ? { not: null } : null;
+    }
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
+
+    const orderBy: Prisma.GenerationCreditEventOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { createdAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.generationCreditEvent.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          userId: true,
+          referenceId: true,
+          kind: true,
+          amount: true,
+          periodStart: true,
+          refundedAt: true,
+          createdAt: true,
+          user: { select: { id: true, name: true, email: true } },
+        },
+      }),
+      this.prisma.generationCreditEvent.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item): AdminGenerationCreditEventListItem => ({
+        ...item,
+      })),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getCreditEvent(
+    id: string,
+  ): Promise<AdminGenerationCreditEventListItem> {
+    const event = await this.prisma.generationCreditEvent.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        referenceId: true,
+        kind: true,
+        amount: true,
+        periodStart: true,
+        refundedAt: true,
+        createdAt: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
+    });
+
+    if (!event) {
+      throw new NotFoundException(
+        `Generation credit event with ID ${id} not found`,
+      );
+    }
+
+    return event;
   }
 
   protected subscriptionSelect = {
