@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -10,9 +10,43 @@ export class AdminBillingService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listSubscriptions(query: AdminBillingSubscriptionsQueryDto) {
-    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+    const {
+      page = 1,
+      limit = 20,
+      sortBy,
+      sortOrder,
+      status,
+      planId,
+      userId,
+      search,
+      from,
+      to,
+    } = query;
+
+    if (from && to && new Date(from) > new Date(to)) {
+      throw new BadRequestException(
+        'Query parameter `from` must not be later than `to`',
+      );
+    }
 
     const where: Prisma.SubscriptionWhereInput = {};
+    if (status) where.status = status;
+    if (planId) where.planId = planId;
+    if (userId) where.userId = userId;
+    const normalizedSearch = search?.trim();
+    if (normalizedSearch) {
+      where.user = {
+        OR: [
+          { name: { contains: normalizedSearch, mode: 'insensitive' } },
+          { email: { contains: normalizedSearch, mode: 'insensitive' } },
+        ],
+      };
+    }
+    if (from || to) {
+      where.createdAt = {};
+      if (from) where.createdAt.gte = new Date(from);
+      if (to) where.createdAt.lte = new Date(to);
+    }
 
     const orderBy: Prisma.SubscriptionOrderByWithRelationInput = sortBy
       ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
