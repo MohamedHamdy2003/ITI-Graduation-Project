@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -27,5 +29,10 @@ export class AdminKnowledgeController {
   @Get('sources')
   listSources(@Query() query: AdminKnowledgeSourcesQueryDto) {
     return this.adminKnowledge.listSources(query);
+  }
+
+  @Get('sources/:id')
+  getSource(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminKnowledge.getSource(id);
   }
 }

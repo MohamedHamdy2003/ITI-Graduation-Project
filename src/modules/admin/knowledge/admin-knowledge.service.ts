@@ -12,6 +12,7 @@ import {
 } from '../../knowledge/knowledge.service';
 import { AdminKnowledgeSourcesQueryDto } from './dto/admin-knowledge-sources-query.dto';
 import type {
+  AdminKnowledgeSourceDetail,
   AdminKnowledgeSourceListItem,
 } from './types/admin-knowledge.types';
 
@@ -101,6 +102,49 @@ export class AdminKnowledgeService {
         }),
       ),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getSource(id: string): Promise<AdminKnowledgeSourceDetail> {
+    const source = await this.prisma.knowledgeSource.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        type: true,
+        status: true,
+        name: true,
+        url: true,
+        metadata: true,
+        error: true,
+        indexedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        project: {
+          select: {
+            id: true,
+            name: true,
+            user: { select: { id: true, name: true, email: true } },
+          },
+        },
+        _count: { select: { pages: true } },
+      },
+    });
+
+    if (!source) {
+      throw new NotFoundException(`Knowledge source with ID ${id} not found`);
+    }
+
+    const { project, _count, ...rest } = source;
+
+    return {
+      ...rest,
+      project: {
+        id: project.id,
+        name: project.name,
+        owner: project.user,
+      },
+      pageCount: _count.pages,
+      freshness: sourceFreshness(rest),
     };
   }
 }
