@@ -85,7 +85,9 @@ export class AdminDashboardService {
     const [total, newUsers, verified, unverified, roleGroups] =
       await Promise.all([
         this.prisma.user.count(),
-        this.prisma.user.count({ where: { createdAt: { gte: from, lte: to } } }),
+        this.prisma.user.count({
+          where: { createdAt: { gte: from, lte: to } },
+        }),
         this.prisma.user.count({ where: { emailVerified: true } }),
         this.prisma.user.count({ where: { emailVerified: false } }),
         this.prisma.user.groupBy({
@@ -181,7 +183,9 @@ export class AdminDashboardService {
       paused: countFor('PAUSED'),
       byStatus,
       byPlan: planGroups.map((group) => ({
-        planCode: group.planId ? codeByPlanId.get(group.planId) ?? null : null,
+        planCode: group.planId
+          ? (codeByPlanId.get(group.planId) ?? null)
+          : null,
         count: group._count._all,
       })),
       planChangeRevenueCents: revenue._sum.amountDueCents ?? 0,
@@ -281,20 +285,25 @@ export class AdminDashboardService {
    * connections, and connected accounts grouped by platform.
    */
   private async getSocialStats(): Promise<SocialStats> {
-    const [publications, publicationStatusGroups, connections, accounts, accountPlatformGroups] =
-      await Promise.all([
-        this.prisma.socialPublication.count(),
-        this.prisma.socialPublication.groupBy({
-          by: ['status'],
-          _count: { _all: true },
-        }),
-        this.prisma.socialConnection.count(),
-        this.prisma.socialAccount.count(),
-        this.prisma.socialAccount.groupBy({
-          by: ['platform'],
-          _count: { _all: true },
-        }),
-      ]);
+    const [
+      publications,
+      publicationStatusGroups,
+      connections,
+      accounts,
+      accountPlatformGroups,
+    ] = await Promise.all([
+      this.prisma.socialPublication.count(),
+      this.prisma.socialPublication.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+      }),
+      this.prisma.socialConnection.count(),
+      this.prisma.socialAccount.count(),
+      this.prisma.socialAccount.groupBy({
+        by: ['platform'],
+        _count: { _all: true },
+      }),
+    ]);
 
     return {
       publications,
