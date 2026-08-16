@@ -375,7 +375,7 @@ export class AdminBillingService {
     ]);
 
     return {
-      data: items as AdminSubscriptionEventListItem[],
+      data: items.map((item): AdminSubscriptionEventListItem => ({ ...item })),
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
