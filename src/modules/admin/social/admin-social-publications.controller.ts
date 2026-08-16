@@ -1,11 +1,14 @@
 import {
   Controller,
+  Get,
+  Query,
   UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import { AdminGuard } from '../admin.guard';
 import { AdminSocialPublicationsService } from './admin-social-publications.service';
+import { AdminSocialPublicationsQueryDto } from './dto/admin-social-publications-query.dto';
 
 @Controller('admin/social/publications')
 @UseGuards(AdminGuard)
@@ -20,4 +23,9 @@ export class AdminSocialPublicationsController {
   constructor(
     private readonly adminSocialPublications: AdminSocialPublicationsService,
   ) {}
+
+  @Get()
+  list(@Query() query: AdminSocialPublicationsQueryDto) {
+    return this.adminSocialPublications.listPublications(query);
+  }
 }

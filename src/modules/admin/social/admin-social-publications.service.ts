@@ -1,7 +1,75 @@
 import { Injectable } from '@nestjs/common';
+import type {
+  Prisma,
+  SocialConnectionProvider,
+  SocialConnectionStatus,
+  SocialPlatform,
+  SocialPublicationStatus,
+} from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SocialPublicationsService } from '../../social/social-publications.service';
+import { AdminSocialPublicationsQueryDto } from './dto/admin-social-publications-query.dto';
+import type {
+  AdminSocialAccountRef,
+  AdminSocialPublicationListItem,
+} from './types/admin-social-publications.types';
+
+/** A publication row plus the refs it links to. */
+type PublicationWithRefs = {
+  id: string;
+  status: SocialPublicationStatus;
+  scheduledFor: Date;
+  caption: string;
+  platform: SocialPlatform;
+  accountName: string;
+  externalAccountId: string;
+  publishedAt: Date | null;
+  externalPostId: string | null;
+  error: string | null;
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
+  content: ContentRef | null;
+  socialAccount: AccountRef | null;
+};
+
+interface ContentRef {
+  id: string;
+  title: string | null;
+  campaign: CampaignRef | null;
+}
+
+interface CampaignRef {
+  id: string;
+  name: string;
+  project: ProjectRef | null;
+}
+
+interface ProjectRef {
+  id: string;
+  name: string;
+}
+
+interface AccountRef {
+  id: string;
+  platform: SocialPlatform;
+  name: string;
+  username: string | null;
+  imageUrl: string | null;
+  externalId: string;
+  selected: boolean;
+  available: boolean;
+  connection: ConnectionRef | null;
+}
+
+interface ConnectionRef {
+  id: string;
+  status: SocialConnectionStatus;
+  provider: SocialConnectionProvider;
+  lastSyncedAt: Date | null;
+  lastError: string | null;
+}
 
 @Injectable()
 export class AdminSocialPublicationsService {
@@ -9,4 +77,130 @@ export class AdminSocialPublicationsService {
     private readonly prisma: PrismaService,
     private readonly publications: SocialPublicationsService,
   ) {}
+
+  async listPublications(query: AdminSocialPublicationsQueryDto) {
+    const { page = 1, limit = 20, sortBy, sortOrder } = query;
+
+    const where: Prisma.SocialPublicationWhereInput = {};
+
+    const orderBy: Prisma.SocialPublicationOrderByWithRelationInput = sortBy
+      ? { [sortBy]: sortOrder === 'DESC' ? 'desc' : 'asc' }
+      : { createdAt: 'desc' };
+
+    const [items, total] = await Promise.all([
+      this.prisma.socialPublication.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          ...this.publicationSelect,
+          ...this.publicationRefsSelect,
+        },
+      }),
+      this.prisma.socialPublication.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item): AdminSocialPublicationListItem =>
+        this.presentListItem(item as PublicationWithRefs),
+      ),
+      meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  protected publicationSelect = {
+    id: true,
+    status: true,
+    scheduledFor: true,
+    caption: true,
+    platform: true,
+    accountName: true,
+    externalAccountId: true,
+    publishedAt: true,
+    externalPostId: true,
+    error: true,
+    revision: true,
+    createdAt: true,
+    updatedAt: true,
+  } satisfies Prisma.SocialPublicationSelect;
+
+  protected publicationRefsSelect = {
+    content: {
+      select: {
+        id: true,
+        title: true,
+        campaign: {
+          select: {
+            id: true,
+            name: true,
+            project: { select: { id: true, name: true } },
+          },
+        },
+      },
+    },
+    socialAccount: {
+      select: {
+        id: true,
+        platform: true,
+        name: true,
+        username: true,
+        imageUrl: true,
+        externalId: true,
+        selected: true,
+        available: true,
+        connection: {
+          select: {
+            id: true,
+            status: true,
+            provider: true,
+            lastSyncedAt: true,
+            lastError: true,
+          },
+        },
+      },
+    },
+  } satisfies Prisma.SocialPublicationSelect;
+
+  protected presentListItem(
+    publication: PublicationWithRefs,
+  ): AdminSocialPublicationListItem {
+    const { content, socialAccount, ...rest } = publication;
+    return {
+      ...rest,
+      content: content ? { id: content.id, title: content.title } : null,
+      campaign: content?.campaign
+        ? { id: content.campaign.id, name: content.campaign.name }
+        : null,
+      project: content?.campaign?.project
+        ? {
+            id: content.campaign.project.id,
+            name: content.campaign.project.name,
+          }
+        : null,
+      socialAccount: socialAccount ? this.presentAccount(socialAccount) : null,
+    };
+  }
+
+  protected presentAccount(account: AccountRef): AdminSocialAccountRef {
+    return {
+      id: account.id,
+      platform: account.platform,
+      name: account.name,
+      username: account.username,
+      imageUrl: account.imageUrl,
+      externalId: account.externalId,
+      selected: account.selected,
+      available: account.available,
+      connection: account.connection
+        ? {
+            id: account.connection.id,
+            provider: account.connection.provider,
+            status: account.connection.status,
+            lastSyncedAt: account.connection.lastSyncedAt,
+            lastError: account.connection.lastError,
+          }
+        : null,
+    };
+  }
 }
