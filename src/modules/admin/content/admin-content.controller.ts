@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -25,5 +27,10 @@ export class AdminContentController {
   @Get()
   list(@Query() query: AdminContentQueryDto) {
     return this.adminContent.listContents(query);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminContent.getContent(id);
   }
 }

@@ -1,9 +1,16 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminContentQueryDto } from './dto/admin-content-query.dto';
-import type { AdminContentListItem } from './types/admin-content.types';
+import type {
+  AdminContentDetail,
+  AdminContentListItem,
+} from './types/admin-content.types';
 
 @Injectable()
 export class AdminContentService {
@@ -146,6 +153,33 @@ export class AdminContentService {
           }
         : null,
       user: content.campaign?.project?.user ?? null,
+    };
+  }
+
+  async getContent(id: string): Promise<AdminContentDetail> {
+    const content = await this.prisma.generatedContent.findUnique({
+      where: { id },
+      select: {
+        ...this.contentSelect,
+        ...this.contentRefsSelect,
+        body: true,
+        payload: true,
+        prompt: true,
+        model: true,
+      },
+    });
+
+    if (!content) {
+      throw new NotFoundException(`Generated content with ID ${id} not found`);
+    }
+
+    const { body, payload, prompt, model, ...rest } = content;
+    return {
+      ...this.presentListItem(rest),
+      body,
+      payload,
+      prompt,
+      model,
     };
   }
 }
