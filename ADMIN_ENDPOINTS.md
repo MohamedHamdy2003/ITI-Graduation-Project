@@ -48,3 +48,12 @@
 | GET | `/api/admin/billing/events/:id` | ADMIN | Event detail with sanitized raw payload |
 | GET | `/api/admin/billing/credit-events` | ADMIN | List generation credit events |
 | GET | `/api/admin/billing/credit-events/:id` | ADMIN | Credit event detail + user |
+| GET | `/api/admin/strategies` | ADMIN | List strategies (filters, sort, pagination) |
+| GET | `/api/admin/strategies/:id` | ADMIN | Strategy detail + input/output + review summary |
+| GET | `/api/admin/strategies/:id/reviews` | ADMIN | Strategy review trail |
+| GET | `/api/admin/contents` | ADMIN | List generated content (filters, sort, pagination) |
+| GET | `/api/admin/contents/:id` | ADMIN | Content detail + body + generation metadata |
+| GET | `/api/admin/social/connections` | ADMIN | List social connections (filters, sort, pagination) |
+| GET | `/api/admin/social/connections/:id` | ADMIN | Connection detail + accounts by platform |
+| GET | `/api/admin/social/accounts` | ADMIN | List social accounts (filters, sort, pagination) |
+| GET | `/api/admin/social/accounts/:id` | ADMIN | Account detail + connection status/metadata |

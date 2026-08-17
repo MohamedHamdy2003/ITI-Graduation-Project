@@ -4,8 +4,9 @@ This document describes the admin endpoints exposed by the backend. It covers
 the admin user-management extension (delete, search/filter/sorting,
 statistics, and profile updates), the dashboard overview statistics, project
 management, knowledge management, campaign management, workflow execution
-management & accounting, social publications management, and billing &
-subscriptions administration.
+management & accounting, social publications management, billing &
+subscriptions administration, strategy administration, content administration,
+and social connector administration.
 
 ## Authentication
 
@@ -2663,3 +2664,404 @@ Returns the event with its user.
   `/api/admin/dashboard/revenue*`, and `/api/admin/credit-events` handlers in
   the base admin controller remain for backwards compatibility; this module's
   typed `/api/admin/billing/*` endpoints are the recommended replacement.
+
+## Strategy administration
+
+Admin endpoints to inspect marketing-strategy workflow runs. The module lives
+under `/api/admin/strategies` and is **read-only**: starting, reviewing,
+resuming, and regenerating strategies are owner-scoped, queue-backed domain
+operations, so the admin layer only observes persisted strategy data.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/strategies` | List strategies with filters, sorting, pagination |
+| `GET` | `/api/admin/strategies/:id` | Strategy detail + persisted workflow input/output + review summary |
+| `GET` | `/api/admin/strategies/:id/reviews` | Immutable review trail for one strategy |
+
+## Authentication
+
+Protected by `AdminGuard`, same rules as every other admin endpoint: a valid
+session for a user whose `role` is `ADMIN`. `401` without a session, `403` for
+non-admin sessions.
+
+## List strategies
+
+```http
+GET /api/admin/strategies
+```
+
+Every option is optional; an empty query returns the newest strategies first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `PENDING`, `RUNNING`, `SUSPENDED`, `CANCELED`, `READY`, or `FAILED` |
+| `approvalStatus` | `string` | – | `PENDING_REVIEW`, `CHANGES_REQUESTED`, or `APPROVED` |
+| `campaignId` | `string` | – | UUID of the owning campaign |
+| `projectId` | `string` | – | UUID of the owning project |
+| `userId` | `string` | – | UUID of the owning user |
+| `search` | `string` | – | Case-insensitive match on the campaign name |
+| `from` | `string` | – | ISO date; strategies created on/after this date |
+| `to` | `string` | – | ISO date; strategies created on/before this date |
+| `sortBy` | `string` | `createdAt` | `status`, `approvalStatus`, `createdAt`, `updatedAt`, `reviewedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`; when
+`sortBy` is given without `sortOrder`, ordering is `ASC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "s01JABC123",
+      "runId": "0f4c...",
+      "status": "READY",
+      "approvalStatus": "APPROVED",
+      "error": null,
+      "reviewedAt": "2026-08-10T14:00:00.000Z",
+      "reviewerName": "Jane Doe",
+      "reviewNote": null,
+      "createdAt": "2026-08-10T12:00:00.000Z",
+      "updatedAt": "2026-08-10T14:00:00.000Z",
+      "campaign": { "id": "cam01JABC123", "name": "Acme launch" },
+      "project": { "id": "p_01JABC123", "name": "Acme launch" },
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+      "executionCount": 1
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid query parameters, or `from` later than `to` |
+
+## Get one strategy
+
+```http
+GET /api/admin/strategies/:id
+```
+
+Returns the strategy with its persisted workflow input/output, suspend payload,
+pending revision input, and review summary.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The strategy's UUID |
+
+### Success response
+
+The list shape plus `input`, `output`, `suspendPayload`, `pendingRevision`, and
+`reviewEventCount`. `input`/`output` are the persisted workflow payloads
+(`null` for JSON-null fields).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Strategy with ID <id> not found` |
+
+## List strategy reviews
+
+```http
+GET /api/admin/strategies/:id/reviews
+```
+
+Immutable review trail, newest decision first. Reviewer identity is stored as a
+snapshot at review time.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The strategy's UUID |
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "rev01JABC123",
+      "action": "APPROVED",
+      "note": null,
+      "reviewerId": "usr_01JABC123",
+      "reviewerName": "Jane Doe",
+      "createdAt": "2026-08-10T14:00:00.000Z"
+    }
+  ],
+  "meta": { "total": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Strategy with ID <id> not found` |
+
+## Notes
+
+- The previous untyped `GET /api/admin/strategies`,
+  `GET /api/admin/strategies/:id`, and the unsafe
+  `PATCH /api/admin/strategies/:id/review` handler (which wrote
+  `RUNNING`/`SUSPENDED` directly and bypassed the review workflow) were
+  replaced by this read-only module. Human approval goes through the
+  domain-owned review endpoint only.
+
+## Content administration
+
+Admin endpoints to inspect generated content across all campaigns. The module
+lives under `/api/admin/contents` and is **read-only**: editing, regenerating,
+exporting, and deleting content are owner-scoped domain operations.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/contents` | List generated content with filters, sorting, pagination |
+| `GET` | `/api/admin/contents/:id` | Content detail + body + generation metadata + relations |
+
+## List contents
+
+```http
+GET /api/admin/contents
+```
+
+Every option is optional; an empty query returns the newest content first.
+
+### Query parameters
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `status` | `string` | – | `PENDING`, `READY`, or `FAILED` |
+| `format` | `string` | – | `TEXT`, `MARKDOWN`, `HTML`, or `JSON` |
+| `type` | `string` | – | Case-insensitive partial match on the content type |
+| `campaignId` | `string` | – | UUID of the owning campaign |
+| `projectId` | `string` | – | UUID of the owning project |
+| `userId` | `string` | – | UUID of the owning user |
+| `from` | `string` | – | ISO date; content created on/after this date |
+| `to` | `string` | – | ISO date; content created on/before this date |
+| `sortBy` | `string` | `createdAt` | `type`, `status`, `format`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "c01JABC123",
+      "type": "instagram_post",
+      "title": "Launch teaser",
+      "format": "MARKDOWN",
+      "status": "READY",
+      "version": 1,
+      "isEdited": false,
+      "error": null,
+      "contentRunId": null,
+      "createdAt": "2026-08-10T12:30:00.000Z",
+      "updatedAt": "2026-08-10T12:30:00.000Z",
+      "campaign": { "id": "cam01JABC123", "name": "Acme launch" },
+      "project": { "id": "p_01JABC123", "name": "Acme launch" },
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | Invalid query parameters, or `from` later than `to` |
+
+## Get one content
+
+```http
+GET /api/admin/contents/:id
+```
+
+Returns the content with its body, payload, generation prompt, model, and
+relations.
+
+### Path parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `id` | `string` | The generated content's UUID |
+
+### Success response
+
+The list shape plus `body`, `payload`, `prompt`, and `model`.
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Generated content with ID <id> not found` |
+
+## Social connector administration
+
+Admin endpoints to inspect Meta connectors and connected accounts for
+troubleshooting. Token ciphertext is never selected, so credentials are
+impossible to leak through these endpoints.
+
+### Endpoint summary
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/social/connections` | List social connections with filters, sorting, pagination |
+| `GET` | `/api/admin/social/connections/:id` | Connection detail + account summary by platform |
+| `GET` | `/api/admin/social/accounts` | List social accounts with filters, sorting, pagination |
+| `GET` | `/api/admin/social/accounts/:id` | Account detail + connection status/metadata |
+
+## List connections
+
+```http
+GET /api/admin/social/connections
+```
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `provider` | `string` | – | `META` |
+| `status` | `string` | – | `ACTIVE`, `EXPIRED`, `REVOKED`, or `ERROR` |
+| `userId` | `string` | – | UUID of the owning user |
+| `search` | `string` | – | Case-insensitive match on user name or email |
+| `from`/`to` | `string` | – | ISO dates; connections created in range |
+| `sortBy` | `string` | `createdAt` | `provider`, `status`, `lastSyncedAt`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+*When `sortBy` is omitted the list is ordered by `createdAt DESC`.
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "con01JABC123",
+      "provider": "META",
+      "status": "ACTIVE",
+      "externalUserId": null,
+      "accessTokenExpiresAt": "2026-09-01T00:00:00.000Z",
+      "grantedScopes": ["pages_manage_posts"],
+      "lastSyncedAt": "2026-08-10T12:00:00.000Z",
+      "lastError": null,
+      "createdAt": "2026-08-01T00:00:00.000Z",
+      "updatedAt": "2026-08-10T12:00:00.000Z",
+      "user": { "id": "usr_01JABC123", "name": "Jane Doe", "email": "jane@example.com" },
+      "accountCount": 2
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+## Get one connection
+
+```http
+GET /api/admin/social/connections/:id
+```
+
+Returns the connection plus an `accountsByPlatform` summary
+(`[{ platform, count }]`).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Social connection with ID <id> not found` |
+
+## List accounts
+
+```http
+GET /api/admin/social/accounts
+```
+
+| Parameter | Type | Default | Rules |
+| --- | --- | --- | --- |
+| `page` | `number` | `1` | Must be >= 1 |
+| `limit` | `number` | `20` | Between 1 and 100 |
+| `platform` | `string` | – | `FACEBOOK` or `INSTAGRAM` |
+| `available` | `string` | – | `true` or `false` |
+| `selected` | `string` | – | `true` or `false` |
+| `connectionId` | `string` | – | UUID of the parent connection |
+| `userId` | `string` | – | UUID of the owning user |
+| `search` | `string` | – | Case-insensitive match on account name or username |
+| `from`/`to` | `string` | – | ISO dates; accounts created in range |
+| `sortBy` | `string` | `createdAt` | `platform`, `name`, `createdAt`, `updatedAt` |
+| `sortOrder` | `string` | `ASC`* | `ASC` or `DESC` |
+
+### Success response
+
+```json
+{
+  "data": [
+    {
+      "id": "acc01JABC123",
+      "platform": "INSTAGRAM",
+      "externalId": "1789...",
+      "name": "Acme",
+      "username": "acme",
+      "imageUrl": null,
+      "tasks": [],
+      "selected": true,
+      "available": true,
+      "createdAt": "2026-08-01T00:00:00.000Z",
+      "updatedAt": "2026-08-10T12:00:00.000Z",
+      "connection": { "id": "con01JABC123", "provider": "META", "status": "ACTIVE" },
+      "publicationCount": 4
+    }
+  ],
+  "meta": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 }
+}
+```
+
+## Get one account
+
+```http
+GET /api/admin/social/accounts/:id
+```
+
+Returns the account plus connection metadata (`externalUserId`, `lastSyncedAt`,
+`lastError`).
+
+### Possible errors
+
+| Status | Situation |
+| --- | --- |
+| `400` | `id` is not a valid UUID |
+| `404` | `Social account with ID <id> not found` |
+
+## Notes
+
+- These connector endpoints **never** select `accessTokenCiphertext`; only
+  identifiers, statuses, and safe metadata are returned.
+- The existing untyped `/api/admin/social-connections` and
+  `/api/admin/social-accounts` handlers in the base admin controller remain for
+  backwards compatibility; this module's typed `/api/admin/social/*` endpoints
+  are the recommended replacement.
