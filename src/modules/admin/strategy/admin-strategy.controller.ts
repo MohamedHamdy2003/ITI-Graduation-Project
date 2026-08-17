@@ -1,11 +1,14 @@
 import {
   Controller,
+  Get,
+  Query,
   UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import { AdminGuard } from '../admin.guard';
 import { AdminStrategyService } from './admin-strategy.service';
+import { AdminStrategyQueryDto } from './dto/admin-strategy-query.dto';
 
 @Controller('admin/strategies')
 @UseGuards(AdminGuard)
@@ -18,4 +21,9 @@ import { AdminStrategyService } from './admin-strategy.service';
 )
 export class AdminStrategyController {
   constructor(private readonly adminStrategy: AdminStrategyService) {}
+
+  @Get()
+  list(@Query() query: AdminStrategyQueryDto) {
+    return this.adminStrategy.listStrategies(query);
+  }
 }
