@@ -21,6 +21,8 @@ import { AdminWorkflowsController } from './workflows/admin-workflows.controller
 import { AdminWorkflowsService } from './workflows/admin-workflows.service';
 import { AdminSocialPublicationsController } from './social/admin-social-publications.controller';
 import { AdminSocialPublicationsService } from './social/admin-social-publications.service';
+import { AdminSocialConnectionsController } from './social/admin-social-connections.controller';
+import { AdminSocialAccountsService } from './social/admin-social-accounts.service';
 import { AdminBillingController } from './billing/admin-billing.controller';
 import { AdminBillingService } from './billing/admin-billing.service';
 import { AdminStrategyController } from './strategy/admin-strategy.controller';
@@ -46,6 +48,7 @@ import { AuthService } from '../auth/auth.service';
     AdminCampaignsController,
     AdminWorkflowsController,
     AdminSocialPublicationsController,
+    AdminSocialConnectionsController,
     AdminBillingController,
     AdminStrategyController,
     AdminContentController,
@@ -58,6 +61,7 @@ import { AuthService } from '../auth/auth.service';
     AdminCampaignsService,
     AdminWorkflowsService,
     AdminSocialPublicationsService,
+    AdminSocialAccountsService,
     AdminBillingService,
     AdminStrategyService,
     AdminContentService,
@@ -75,6 +79,7 @@ import { AuthService } from '../auth/auth.service';
     AdminCampaignsService,
     AdminWorkflowsService,
     AdminSocialPublicationsService,
+    AdminSocialAccountsService,
     AdminBillingService,
     AdminStrategyService,
     AdminContentService,
