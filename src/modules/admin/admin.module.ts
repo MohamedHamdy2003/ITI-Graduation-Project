@@ -25,6 +25,8 @@ import { AdminBillingController } from './billing/admin-billing.controller';
 import { AdminBillingService } from './billing/admin-billing.service';
 import { AdminStrategyController } from './strategy/admin-strategy.controller';
 import { AdminStrategyService } from './strategy/admin-strategy.service';
+import { AdminContentController } from './content/admin-content.controller';
+import { AdminContentService } from './content/admin-content.service';
 import { AuthService } from '../auth/auth.service';
 
 @Module({
@@ -46,6 +48,7 @@ import { AuthService } from '../auth/auth.service';
     AdminSocialPublicationsController,
     AdminBillingController,
     AdminStrategyController,
+    AdminContentController,
   ],
   providers: [
     AdminService,
@@ -57,6 +60,7 @@ import { AuthService } from '../auth/auth.service';
     AdminSocialPublicationsService,
     AdminBillingService,
     AdminStrategyService,
+    AdminContentService,
     {
       provide: AdminGuard,
       useFactory: (authService: AuthService) => new AdminGuard(authService),
@@ -73,6 +77,7 @@ import { AuthService } from '../auth/auth.service';
     AdminSocialPublicationsService,
     AdminBillingService,
     AdminStrategyService,
+    AdminContentService,
     AdminGuard,
   ],
 })
