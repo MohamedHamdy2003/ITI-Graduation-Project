@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
   UsePipes,
@@ -25,5 +27,15 @@ export class AdminStrategyController {
   @Get()
   list(@Query() query: AdminStrategyQueryDto) {
     return this.adminStrategy.listStrategies(query);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminStrategy.getStrategy(id);
+  }
+
+  @Get(':id/reviews')
+  reviews(@Param('id', ParseUUIDPipe) id: string) {
+    return this.adminStrategy.listStrategyReviews(id);
   }
 }

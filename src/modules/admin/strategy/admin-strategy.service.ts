@@ -1,9 +1,17 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AdminStrategyQueryDto } from './dto/admin-strategy-query.dto';
-import type { AdminStrategyListItem } from './types/admin-strategy.types';
+import type {
+  AdminStrategyDetail,
+  AdminStrategyListItem,
+  AdminStrategyReviewEvent,
+} from './types/admin-strategy.types';
 
 @Injectable()
 export class AdminStrategyService {
@@ -151,6 +159,62 @@ export class AdminStrategyService {
         : null,
       user: strategy.campaign?.project?.user ?? null,
       executionCount: strategy._count.executions,
+    };
+  }
+
+  async getStrategy(id: string): Promise<AdminStrategyDetail> {
+    const strategy = await this.prisma.marketingStrategy.findUnique({
+      where: { id },
+      select: {
+        ...this.strategySelect,
+        ...this.strategyRefsSelect,
+        input: true,
+        output: true,
+        suspendPayload: true,
+        pendingRevision: true,
+      },
+    });
+
+    if (!strategy) {
+      throw new NotFoundException(`Strategy with ID ${id} not found`);
+    }
+
+    const { _count, ...rest } = strategy;
+    return {
+      ...this.presentListItem({ ...rest, _count }),
+      input: strategy.input,
+      output: strategy.output,
+      suspendPayload: strategy.suspendPayload,
+      pendingRevision: strategy.pendingRevision,
+      reviewEventCount: _count.reviewEvents,
+    };
+  }
+
+  async listStrategyReviews(id: string) {
+    const strategy = await this.prisma.marketingStrategy.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!strategy) {
+      throw new NotFoundException(`Strategy with ID ${id} not found`);
+    }
+
+    const events = await this.prisma.strategyReviewEvent.findMany({
+      where: { strategyId: id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        action: true,
+        note: true,
+        reviewerId: true,
+        reviewerName: true,
+        createdAt: true,
+      },
+    });
+
+    return {
+      data: events.map((event): AdminStrategyReviewEvent => ({ ...event })),
+      meta: { total: events.length },
     };
   }
 }
