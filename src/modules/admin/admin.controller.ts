@@ -74,97 +74,39 @@ export class AdminController {
 
   // Generated Content
   @Get('generated-content')
-  async getAdminGeneratedContent(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminGeneratedContent(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminGeneratedContent(
-      page,
-      limit,
-      query.status,
-      query.format,
-      query.campaignId,
-    );
+    return this.adminService.getAdminGeneratedContent(page, limit, query.status, query.format, query.campaignId);
   }
-  @Get('generated-content/:id') async getAdminGeneratedContentById(
-    @Param('id') id: string,
-    @CurrentUser() currentUser: {},
-  ) {
-    return this.adminService.getAdminGeneratedContentById(id);
-  }
+  @Get('generated-content/:id') async getAdminGeneratedContentById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminGeneratedContentById(id); }
 
   // Knowledge Sources
   @Get('knowledge-sources')
-  async getAdminKnowledgeSources(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminKnowledgeSources(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminKnowledgeSources(
-      page,
-      limit,
-      query.search,
-      query.type,
-      query.status,
-      query.projectId,
-    );
+    return this.adminService.getAdminKnowledgeSources(page, limit, query.search, query.type, query.status, query.projectId);
   }
-  @Get('knowledge-sources/:id') async getAdminKnowledgeSourceById(
-    @Param('id') id: string,
-    @CurrentUser() currentUser: {},
-  ) {
-    return this.adminService.getAdminKnowledgeSourceById(id);
-  }
+  @Get('knowledge-sources/:id') async getAdminKnowledgeSourceById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminKnowledgeSourceById(id); }
 
   // Social Connections
   @Get('social-connections')
-  async getAdminSocialConnections(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminSocialConnections(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminSocialConnections(
-      page,
-      limit,
-      query.provider,
-      query.status,
-      query.userId,
-    );
+    return this.adminService.getAdminSocialConnections(page, limit, query.provider, query.status, query.userId);
   }
-  @Get('social-connections/:id') async getAdminSocialConnectionById(
-    @Param('id') id: string,
-    @CurrentUser() currentUser: {},
-  ) {
-    return this.adminService.getAdminSocialConnectionById(id);
-  }
+  @Get('social-connections/:id') async getAdminSocialConnectionById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminSocialConnectionById(id); }
 
   // Social Accounts
   @Get('social-accounts')
-  async getAdminSocialAccounts(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminSocialAccounts(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminSocialAccounts(
-      page,
-      limit,
-      query.platform,
-      query.available,
-      query.selected,
-      query.userId,
-    );
+    return this.adminService.getAdminSocialAccounts(page, limit, query.platform, query.available, query.selected, query.userId);
   }
-  @Get('social-accounts/:id') async getAdminSocialAccountById(
-    @Param('id') id: string,
-    @CurrentUser() currentUser: {},
-  ) {
-    return this.adminService.getAdminSocialAccountById(id);
-  }
+  @Get('social-accounts/:id') async getAdminSocialAccountById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminSocialAccountById(id); }
 
   // Social Publications (read-only)
   @Get('publications')
@@ -186,12 +128,7 @@ export class AdminController {
     return this.adminService.getAdminPlans(page, limit, query.active);
   }
 
-  @Get('plans/:id') async getAdminPlanById(
-    @Param('id') id: string,
-    @CurrentUser() currentUser: {},
-  ) {
-    return this.adminService.getAdminPlanById(id);
-  }
+  @Get('plans/:id') async getAdminPlanById(@Param('id') id: string, @CurrentUser() currentUser: {}) { return this.adminService.getAdminPlanById(id); }
 
   // Subscription Management (read-only)
   @Get('subscriptions')
@@ -207,30 +144,21 @@ export class AdminController {
   // ===== Step 3: Revenue Analytics =====
 
   @Get('dashboard/revenue')
-  async getAdminRevenueOverview(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminRevenueOverview(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
     return this.adminService.getAdminRevenueOverview(page, limit);
   }
 
   @Get('dashboard/revenue/users')
-  async getAdminRevenuePerUser(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminRevenuePerUser(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
     return this.adminService.getAdminRevenuePerUser(page, limit, query.userId);
   }
 
   @Get('dashboard/revenue/plans')
-  async getAdminRevenuePerPlan(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminRevenuePerPlan(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
     return this.adminService.getAdminRevenuePerPlan(page, limit, query.planId);
@@ -239,69 +167,30 @@ export class AdminController {
   // ===== Step 3: Generation Credit Events =====
 
   @Get('credit-events')
-  async getAdminCreditEvents(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminCreditEvents(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminCreditEvents(
-      page,
-      limit,
-      query.userId,
-      query.kind,
-      query.refunded,
-      query.startDate,
-      query.endDate,
-    );
+    return this.adminService.getAdminCreditEvents(page, limit, query.userId, query.kind, query.refunded, query.startDate, query.endDate);
   }
 
   @Get('users/:id/credit-events')
-  async getAdminUserCreditEvents(
-    @Param('id') id: string,
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminUserCreditEvents(@Param('id') id: string, @Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminUserCreditEvents(
-      page,
-      limit,
-      id,
-      query.kind,
-      query.refunded,
-      query.startDate,
-      query.endDate,
-    );
+    return this.adminService.getAdminUserCreditEvents(page, limit, id, query.kind, query.refunded, query.startDate, query.endDate);
   }
 
   // ===== Step 3: Workflow Executions =====
 
   @Get('workflow-executions')
-  async getAdminWorkflowExecutions(
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminWorkflowExecutions(@Query() query: any, @CurrentUser() currentUser: {}) {
     const page = Number(query.page) || 1;
     const limit = Number(query.limit) || 20;
-    return this.adminService.getAdminWorkflowExecutions(
-      page,
-      limit,
-      query.userId,
-      query.kind,
-      query.status,
-      query.accountingStatus,
-      query.startDate,
-      query.endDate,
-    );
+    return this.adminService.getAdminWorkflowExecutions(page, limit, query.userId, query.kind, query.status, query.accountingStatus, query.startDate, query.endDate);
   }
 
   @Get('workflow-executions/:id')
-  async getAdminWorkflowExecutionById(
-    @Param('id') id: string,
-    @Query() query: any,
-    @CurrentUser() currentUser: {},
-  ) {
+  async getAdminWorkflowExecutionById(@Param('id') id: string, @Query() query: any, @CurrentUser() currentUser: {}) {
     const sanitize = query.sanitize !== 'false';
     return this.adminService.getAdminWorkflowExecutionById(id, sanitize);
   }
